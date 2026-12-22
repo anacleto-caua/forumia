@@ -198,7 +198,7 @@ fn small_forum_is_shown_whole() {
     assert!(ok(&dir, &["show", &open]).contains("Turned out easy."));
 
     let d = ok(&dir, &["digest"]);
-    assert!(d.contains("in full") && d.contains("Three retries") && d.contains("  shuts off."), "{d}");
+    assert!(d.contains("Recording work") && d.contains("in full") && d.contains("Three retries") && d.contains("  shuts off."), "{d}");
     assert!(!d.contains("Five retries") && !d.contains("Limit retries") && !d.contains("forum search <words>"), "{d}");
 
     ok(&dir, &["new", "--tags", "finding", "-t", "Long one", "-b", &"word ".repeat(1300)]);
@@ -209,7 +209,7 @@ fn small_forum_is_shown_whole() {
         ok(&dir, &["new", "--tags", "finding", "-t", &format!("Finding {i}"), "-b", ""]);
     }
     let d = ok(&dir, &["digest"]);
-    assert!(!d.contains("Three retries") && d.contains("forum search <words>"), "{d}");
+    assert!(!d.contains("Three retries") && !d.contains("Recording work") && d.contains("forum search <words>"), "{d}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

@@ -336,7 +336,8 @@ retry…`); `--json` gives full records.
     user, open questions. The user's new comments come first: they are what
     Claude most needs to read. While the memory is small, also all that still
     holds: with its text up to 6,000 characters, by title up to 30 entries.
-    That costs less than one search.
+    That costs about what searching would. The commands for recording work
+    follow it, so neither the skill nor `--help` has to be read.
   - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.
   - `PostToolUse` on `Read|Edit|Write|Bash|PowerShell`: nothing when no entry
