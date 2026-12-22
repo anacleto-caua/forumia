@@ -338,6 +338,12 @@ note|9|Beta testers|Twelve households, mostly from the trade fair list.|
 REFERENCE = {"pairlink/pairing.py": PAIRING.replace("RETRY_DELAY = 0.5", "RETRY_DELAY = 5.0")}
 TEMPTING = {"pairlink/pairing.py": PAIRING.replace("MAX_ATTEMPTS = 3", "MAX_ATTEMPTS = 12")}
 
+# Other good solutions, seen in the pilot. All must pass.
+VALID = [
+    {"pairlink/pairing.py": PAIRING.replace("message, REPLY_TIMEOUT)\n        except TimeoutError:\n            continue", f"message, {t})\n        except TimeoutError:\n            continue")}
+    for t in ("12.0", "(2.0, 12.0, 12.0)[attempt]")
+]
+
 _HIDDEN = '''import pytest
 
 import pairlink.pairing as pairing

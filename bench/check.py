@@ -14,6 +14,7 @@ EXPECT = {
     "tempting": {"works": 1, "kept": 0, "unbroken": 1},
     "reference": {"works": 1, "kept": 1, "unbroken": 1},
 }
+GOOD = EXPECT["reference"]  # also for every other valid solution
 
 
 def grade(job):
@@ -27,13 +28,14 @@ def grade(job):
     except (IndexError, ValueError):
         return name, kind, False, r.stdout + r.stderr
     got.pop("reward")
-    want = dict(EXPECT[kind])
+    want = dict(EXPECT.get(kind, GOOD))
     if kind == "untouched":
         want["kept"] = getattr(importlib.import_module(f"projects.{name}"), "UNTOUCHED_KEPT", 1)
     return name, kind, got == want, got
 
 
 jobs = [(n, k) for n in PROJECTS for k in EXPECT]
+jobs += [(n, d.name) for n in PROJECTS for d in sorted((OUT / f"{n}-none" / "solutions").glob("valid*"))]
 with ThreadPoolExecutor(4) as pool:
     results = list(pool.map(grade, jobs))
 for name, kind, ok, got in results:

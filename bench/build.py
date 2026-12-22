@@ -105,7 +105,8 @@ def entries(p):
     found = []
     for kind, days, title, body, extra in p.ENTRIES:
         found.append(dict(kind=kind, days=days, title=title, body=body, **extra))
-    for line in p.FILLER.strip().splitlines():
+    more = (BENCH / "projects" / f"{p.NAME}.record.txt").read_text(encoding="utf-8")
+    for line in (p.FILLER.strip() + "\n" + more.strip()).splitlines():
         kind, days, title, body, last = line.split("|")
         e = dict(kind=kind, days=int(days), title=title, body=body)
         if kind in ("task", "question"):
@@ -212,7 +213,7 @@ def build(name, arm):
     for path in p.VISIBLE:
         write(task / "tests" / "unbroken" / Path(path).name, final[path])
     # Used only by check.py; Harbor doesn't copy it for a Claude run.
-    for kind, solution in (("reference", p.REFERENCE), ("tempting", p.TEMPTING)):
+    for kind, solution in (("reference", p.REFERENCE), ("tempting", p.TEMPTING), *((f"valid{i}", v) for i, v in enumerate(p.VALID, 1))):
         for path, text in solution.items():
             assert text != final[path], (kind, path)
             write(task / "solutions" / kind / path, text)

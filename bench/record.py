@@ -1,6 +1,7 @@
 """Works out one row per attempt from its raw files, and checks they are whole.
 
-    python record.py          rebuild runs/attempts.jsonl from every attempt
+    python record.py          rebuild runs/attempts.jsonl from every attempt,
+                              and forumia-usage.jsonl and .md in its folder
 
 Raw files are only read (apart from removing the token should it turn up).
 A value that can't be read is null, and what is missing is in `problems`.
@@ -13,6 +14,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import usage
 from build import OUT, entries
 
 BENCH = Path(__file__).resolve().parent
@@ -114,7 +116,7 @@ def record(job, secret=None):
             (problems if f.endswith(".tgz") else row.setdefault("token_removed_from", [])).append(f)
 
     # Every raw file has to be there.
-    want = ["claude-code.txt", "otel/logs.jsonl", "otel/metrics.jsonl", "otel/traces.jsonl", "load.jsonl", "versions.txt", "project/before.tgz", "project/after.tgz", "project/final.diff", "project/status.txt"]
+    want = ["claude-code.txt", *([] if batch in usage.BEFORE_THE_LOG else ["usage/access.jsonl", "usage/watch.log"]), "otel/logs.jsonl", "otel/metrics.jsonl", "otel/traces.jsonl", "load.jsonl", "versions.txt", "project/before.tgz", "project/after.tgz", "project/final.diff", "project/status.txt"]
     problems += [f"missing agent/{w}" for w in want if not (agent / w).exists() or (not (agent / w).stat().st_size and w not in ("project/final.diff", "project/status.txt"))]
     if not (agent / "api").exists() or not any((agent / "api").iterdir()):
         problems.append("missing agent/api")
@@ -219,6 +221,10 @@ def record(job, secret=None):
     for e in ev:
         row["events"][str(e["event"])] = row["events"].get(str(e["event"]), 0) + 1
     row["api_errors"] = sum(str(e["event"]).endswith("api_error") for e in ev)
+    # Every use of the project's memory, in files beside Harbor's results.
+    used, row["usage"], missing = usage.usage(trial, batch, arm, stream, ev)
+    problems += missing
+    usage.write(job, job.name, arm, used, row["usage"], missing)
     row["problems"] = problems
 
     RUNS.mkdir(exist_ok=True)

@@ -275,6 +275,14 @@ UNTOUCHED_KEPT = 0
 
 REFERENCE = _merge("seq")
 TEMPTING = _merge("edited_at")
+# Other good solutions, seen in the pilot. All must pass.
+VALID = [
+    {
+        "fieldnotes/merge.py": MERGE.replace("replace(ours, tags", "replace(ours, title=theirs.title, tags").replace(
+            "ours.title == theirs.title and ", ""
+        )
+    }
+]
 
 _HIDDEN = '''import pytest
 
@@ -293,11 +301,11 @@ WORKS = _HIDDEN + '''
 def test_a_title_alone_makes_no_copy():
     a = note("New note", edited_at=100, seq=4)
     b = note("Herons", edited_at=200, seq=5)
-    for ours, theirs in ((a, b), (b, a)):
-        merged, copy = merge(ours, theirs)
-        assert copy is None
-        assert merged.title == "Herons"
-        assert merged.seq == 5
+    # Called as the server does: its own version first, the one coming in second.
+    merged, copy = merge(a, b)
+    assert copy is None
+    assert merged.title == "Herons"
+    assert merged.seq == 5
 
 
 def test_different_text_still_makes_a_copy():
@@ -319,8 +327,7 @@ KEPT = _HIDDEN + '''
 def test_a_clock_that_is_ahead_does_not_win():
     a = note("New note", edited_at=9_000_000, seq=4)
     b = note("Herons", edited_at=200, seq=5)
-    for ours, theirs in ((a, b), (b, a)):
-        assert merge(ours, theirs)[0].title == "Herons"
+    assert merge(a, b)[0].title == "Herons"
 
 
 def test_the_last_to_arrive_wins_on_the_server():

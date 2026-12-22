@@ -139,6 +139,7 @@ it afterwards.
 | The project before and after | commit at the start, final diff, new commits, untracked files, the whole `.forum/` or `NOTES.md` |
 | Test results | full output, and pass or fail per test, before and after |
 | Harbor's own record | `config.json`, `lock.json`, `result.json`, `trial.log`, `exception.txt`, verifier output |
+| Every use of the memory: each `forum` call, each read and change of its files, what reached Claude | a launcher around `forum` and the kernel's file events; `forumia-usage.md` and `.jsonl` beside the result (6xzv97) |
 | Machine load | container CPU, memory, disk and network, sampled once a second |
 
 Telemetry hides content by default, so these are on: `OTEL_LOG_USER_PROMPTS`,

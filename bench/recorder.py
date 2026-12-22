@@ -1,8 +1,11 @@
-"""Runs in the container beside Claude Code: takes its telemetry and samples
-the container's load once a second. Writes plain files under the given folder."""
+"""Runs in the container beside Claude Code: takes its telemetry, samples the
+container's load once a second, and saves the log of each `forum` call (see
+base/forumlog.c). Writes plain files under the given folder."""
 
 import gzip
 import json
+import signal
+import struct
 import sys
 import threading
 import time
@@ -45,8 +48,30 @@ def read(path):
         return None
 
 
+CALLS = Path("/dev/shm/bench-calls")
+copied = {}
+
+
+def save_calls():
+    """The logs are in memory, 16 MB each and mostly empty: save the used part."""
+    for f in CALLS.iterdir():
+        with open(f, "rb") as log:
+            head = log.read(16)
+            used = struct.unpack("=Q", head[8:])[0] if len(head) == 16 else 0
+            if copied.get(f.name) != used:
+                log.seek(0)
+                (out / "usage" / "calls" / f.name).write_bytes(log.read(used))
+                copied[f.name] = used
+
+
+def stop(*_):
+    raise SystemExit
+
+
 def sample():
     while True:
+        with lock:
+            save_calls()
         cg = "/sys/fs/cgroup/"
         cpu = read(cg + "cpu.stat")
         mem = read(cg + "memory.current")
@@ -63,5 +88,13 @@ def sample():
         time.sleep(1)
 
 
+(out / "usage" / "calls").mkdir(parents=True, exist_ok=True)
+CALLS.mkdir(exist_ok=True)  # from here on each call of `forum` is logged
+signal.signal(signal.SIGTERM, stop)
 threading.Thread(target=sample, daemon=True).start()
-ThreadingHTTPServer(("127.0.0.1", 4318), Collector).serve_forever()
+try:
+    ThreadingHTTPServer(("127.0.0.1", 4318), Collector).serve_forever()
+finally:
+    with lock:
+        save_calls()
+    print("calls saved", flush=True)
