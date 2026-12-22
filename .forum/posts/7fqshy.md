@@ -4,7 +4,6 @@ kind: decision
 title: 'No tool writes TRACKER.md: `forum tracker` only prints'
 tags:
 - cli
-draft: true
 author:
   kind: agent
   tool: claude-code
