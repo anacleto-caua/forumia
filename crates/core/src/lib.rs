@@ -8,6 +8,7 @@ pub mod error;
 pub mod frontmatter;
 pub mod git;
 pub mod id;
+pub mod import;
 pub mod index;
 pub mod links;
 pub mod model;
@@ -16,7 +17,9 @@ pub mod search;
 pub mod stale;
 pub mod store;
 pub mod text;
+pub mod tracker;
 pub mod validate;
+pub mod workspace;
 
 pub use config::Config;
 pub use error::{Error, Result};

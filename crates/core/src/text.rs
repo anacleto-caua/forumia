@@ -46,7 +46,8 @@ pub fn tokens(s: &str, out: &mut Vec<String>) {
 }
 
 /// How well a query word matches a token: 1.0 exact, 0.8 prefix, 0.5 within
-/// a typo or two, 0 otherwise.
+/// a typo (words of 5-7 letters) or two (8 or more), 0 otherwise. Short
+/// words get no typos: `rust` must not find `just`.
 pub fn word_match(query: &str, token: &str) -> f32 {
     if token == query {
         return 1.0;
@@ -56,8 +57,8 @@ pub fn word_match(query: &str, token: &str) -> f32 {
     }
     let qn = query.chars().count();
     let max = match qn {
-        0..=3 => return 0.0,
-        4..=7 => 1,
+        0..=4 => return 0.0,
+        5..=7 => 1,
         _ => 2,
     };
     let tn = token.chars().count();
@@ -129,6 +130,7 @@ mod tests {
         assert_eq!(word_match("piaring", "pairing"), 0.5); // transposition
         assert_eq!(word_match("synchronise", "synchronize"), 0.5);
         assert_eq!(word_match("abc", "abd"), 0.0); // too short for typos
+        assert_eq!(word_match("rust", "just"), 0.0);
         assert_eq!(word_match("timeout", "pairing"), 0.0);
     }
 }

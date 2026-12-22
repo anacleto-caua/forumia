@@ -1,7 +1,7 @@
 # forumia: design
 
-Status: revised (T10). Sections marked **to verify** depend on Claude Code
-behaviour that must be checked before it is built on.
+Status: built through T4 (core and CLI). Hook behaviour was checked against
+the Claude Code hooks reference.
 
 ## 1. What it is
 
@@ -294,7 +294,9 @@ forumia/
 
 ### Speed budgets
 
-These are tested in T3, using 5,000 generated posts:
+These are tested in T3, using 5,000 generated posts (`cargo run --release -p
+forum-core --example bench`). They are the tool's own time; starting any
+process on this machine adds about 29 ms on top (`git --version` takes 31 ms).
 
 | Path | Budget |
 | --- | --- |
@@ -350,11 +352,17 @@ need them to work.
   - never edit someone else's post; reply or supersede instead
 - **Hooks**:
   - `SessionStart` runs `forum hook session-start`. It prints at most about
-    10 lines: tasks in progress, open questions for agents, replies since the
-    last session, and drafts waiting. It also writes the session ID and model
-    to `CLAUDE_ENV_FILE`, so `forum new` can fill in `author` itself
-    (**to verify**: which fields the hook receives, and whether a subagent's
-    role reaches the hook).
+    10 lines: tasks in progress, open questions, posts since the last session,
+    and drafts waiting. It also writes `FORUM_MODEL` to `CLAUDE_ENV_FILE` as
+    a fallback for the author's model. Verified against the hooks reference:
+    the input has `model`, `session_id`, `source` and, in subagents,
+    `agent_type`; context goes back as `hookSpecificOutput.additionalContext`.
+  - `PreToolUse` on `Bash` runs `forum hook pre-tool-use`. When the command
+    mentions `forum`, it records the hook input's `model` and `agent_type`
+    (the subagent) for the session in `.cache/who-<session>.json`. `forum new`
+    and `forum reply` read it back, matching on `CLAUDE_CODE_SESSION_ID`, so a
+    subagent's post names its own model and role. A record older than two
+    minutes is ignored.
   - `PostToolUse` on `Read|Edit|Write` runs `forum hook post-tool-use`. It
     prints nothing when no current post links to the file, and otherwise at
     most 3 lines such as `2 posts on this file: 7k3m9q (decision) …`. It

@@ -12,7 +12,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | T1 | Design spec: storage, post format, links, derived state, architecture, agent side, app, build plan (DESIGN.md) | done | manager |
 | T2 | Core (Rust): model, read and write, link grammar, validator, tests | done | manager |
 | T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | done | manager |
-| T4 | CLI (`forum`), including `tracker` and `import tracker` | todo | |
+| T4 | CLI (`forum`), including `tracker` and `import tracker` | done | manager |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | todo | |
 | T6 | App shell: workspace, search, thread view, live reload | todo | |
 | T7 | Graph view | todo | |
@@ -39,13 +39,15 @@ A local forum for software projects that humans and AI agents both read and writ
 | 2026-12-22 | Tasks become `task` posts and the tracker a generated view; commits start with the task's post ID | TRACKER.md came from the user's own skill, which they plan to rework; one record instead of two |
 | 2026-12-22 | App look: Tokyo Night Storm, from firefox-homepage | User's choice |
 | 2026-12-22 | Own in-memory search (inverted index + typo matching), no tantivy | Meets every speed budget at 5k posts (keystroke 3 ms, cold text search 28 ms); one less heavy dependency |
+| 2026-12-22 | A Bash PreToolUse hook records model and subagent per session for authorship | No env var carries the model; hook input does, and `forum` runs from Bash in the same session |
 | 2026-12-22 | Workspace resolver 3 with rust-version 1.91; gix pinned by the resolver to 0.90 | gix 0.91 needs rustc 1.95; the user's toolchain is 1.91 and isn't upgraded without asking |
 | 2026-12-22 | Viewer is a Tauri + Svelte desktop app, built as a core part, not an afterthought | The user searches and browses it daily; fits the workspace's local, no-server rule |
 
 ## Open
 
 - The user's project-manager skill (`~/.claude/skills/project-manager`) still writes TRACKER.md and `T<n>:` commits; the user plans to rework it to use the forum.
-- Hook details in DESIGN.md §6 marked "to verify" (session/model/role fields, PostToolUse output) must be checked before T5.
+- Hook timings include ~29 ms of process start on this machine (any exe); the tool's own work is ~28 ms at 5k posts.
+- The subagent role in authorship relies on `agent_type` in PreToolUse input, which the docs list as a common field but which is untested live.
 - `--depth` counts and `is:open` semantics for done tasks may need tuning once real data exists.
 
 ## Log
@@ -55,3 +57,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T10 design revised after user review: Rust core, query language, depth levels, tasks move into the forum, Tokyo Night Storm.
 - 2026-12-22: T2 core crate `forum-core`: model, frontmatter read/write (strict, CRLF-safe), link grammar with code skipping and pinning, config, store with atomic writes, validation; 22 tests pass.
 - 2026-12-22: T3 index (postcard snapshot, per-post anchor cache, incremental commit log), query language, search with depth and ranking, quick-open, vocab cache. 5k-post bench: cold load 20 ms, hook path 23 ms, cold text search 28 ms, keystroke search 3 ms, staleness after HEAD move 206 ms. 37 tests.
+- 2026-12-22: T4 `forum` CLI: init, search (+ --all over the workspace), show, about, new, reply, status, accept, supersede, verify, approve, discard, tag, tracker, check, digest, import tracker, workspace, hook, install claude, help-query. Hooks checked against the docs. Imported forumia's own TRACKER.md as a test (13 tasks, 15 decisions, 3 open). Release binary: hook 58 ms end to end, of which 29 ms is process start. 40 tests.
