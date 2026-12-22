@@ -15,8 +15,8 @@ A local forum for software projects that humans and AI agents both read and writ
 | T4 | CLI (`forum`), including `tracker` and `import tracker` | done | manager |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | done | manager |
 | T6 | App shell: workspace, search, thread view, live reload | done | manager |
-| T7 | Graph view | todo | |
-| T8 | Compose, reply, review queue, task board | todo | |
+| T7 | Graph view | done | builder |
+| T8 | Compose, reply, review queue, task board | doing | builder |
 | T9 | Design pass on the app in Tokyo Night Storm | todo | |
 | T10 | Design revision: Rust core, search language, depth levels, tasks in the forum, app look | done | manager |
 | T11 | Tasks in the forum end to end: `task` kind, commit links, `forum tracker` (built within T2–T4; this row is the check) | done | manager |
@@ -62,3 +62,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T11 checked: the CLI test runs a task from creation through doing, a `<id>:` commit listed under it, stale detection, done, and the tracker log.
 - 2026-12-22: T5 verified live with headless Claude sessions in a scratch repo: the SessionStart digest and the per-file PostToolUse note reach the model; a main-agent post records claude-sonnet-5-5, a subagent's records claude-haiku-5-5 with role general-purpose. `forum.exe` installed to ~/.local/bin (on PATH). Installing into forumia itself happens with the switch in T12.
 - 2026-12-22: T6 app shell (Tauri 2 + Svelte 5): workspace from the shared workspace file, search bar with Tab completion, filter chips and depth switch, results, threads with rendered bodies and link chips, side panel with code at the pinned commit, HEAD and the diff, commit view, quick-open, tracker view, live reload via a file watcher. Driven over CDP on a demo forum (scratch clone of forumia with its tracker imported): search, completion, thread, file chip and a CLI-written post appearing live all checked. svelte-check 0/0.
+- 2026-12-22: T7 graph view (sigma 3 + graphology, ForceAtlas2 in a worker; kind colours, faded superseded, orange-tinted stale, supersedes arrows; kind/tag/superseded/focus filters). CSP opened to blob workers for the layout. Checked in the app: edges, hover, click-to-open.
