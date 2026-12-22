@@ -97,11 +97,6 @@ the CLI or the hooks. Rules the user set:
 - **Rust for logic, TypeScript only for the UI.** The user prefers Rust to
   TypeScript; everything but the Svelte views lives in `crates/`.
 
-Environment: `cargo` is not on PATH on this machine. In bash, prefix
-`export PATH="$USERPROFILE/.cargo/bin:$PATH"`; in PowerShell,
-`$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"`. The path contains a
-`!`, so quote it.
-
 <!-- forum:start (written by `forum install claude`) -->
 ## Project forum
 

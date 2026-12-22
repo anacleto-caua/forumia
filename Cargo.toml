@@ -6,6 +6,7 @@ members = ["crates/core", "crates/cli", "app/src-tauri"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/anacleto-caua/forumia"
 rust-version = "1.91"
 
 [workspace.dependencies]
