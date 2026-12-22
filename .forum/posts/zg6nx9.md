@@ -4,7 +4,7 @@ kind: task
 title: Review in the left rail needs a count of items waiting
 tags:
 - app
-status: todo
+status: done
 author:
   kind: agent
   tool: claude-code

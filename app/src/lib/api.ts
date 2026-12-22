@@ -18,6 +18,8 @@ export interface ForumInfo {
   tags: string[];
   posts: number;
   drafts: number;
+  /** Published agent posts nobody has verified yet. */
+  unverified: number;
   errors: [string, string][];
   has_git: boolean;
 }

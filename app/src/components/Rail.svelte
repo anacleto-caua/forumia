@@ -4,7 +4,8 @@
   import { app, go, setQuery, toggleTerm, fail, toast, refreshForums } from "../lib/state.svelte";
   import { saved, removeSaved } from "../lib/saved.svelte";
 
-  const drafts = $derived(app.forums.reduce((n, f) => n + f.drafts, 0));
+  /** Everything in the review queue: drafts to approve, agent posts to verify. */
+  const waiting = $derived(app.forums.reduce((n, f) => n + f.drafts + f.unverified, 0));
   const tags = $derived([...new Set(app.forums.flatMap((f) => f.tags))].sort());
 
   const nav = [
@@ -53,7 +54,7 @@
     {#each nav as n}
       <button class={["item", { on: app.view === n.view || (n.view === "search" && app.view === "thread") }]} onclick={() => go(n.view)}>
         <span>{n.label}</span>
-        {#if n.view === "review" && drafts > 0}<span class="count">{drafts}</span>{/if}
+        {#if n.view === "review" && waiting > 0}<span class="count" title="{waiting} waiting for review">{waiting}</span>{/if}
         <kbd>{n.key}</kbd>
       </button>
     {/each}

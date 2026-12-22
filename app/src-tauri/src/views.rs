@@ -7,7 +7,6 @@ use forum_core::stale::AnchorState;
 use forum_core::links::Target;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
-use std::process::Command;
 
 #[derive(Serialize)]
 pub struct ForumInfo {
@@ -17,6 +16,8 @@ pub struct ForumInfo {
     pub tags: Vec<String>,
     pub posts: usize,
     pub drafts: usize,
+    /// Published agent posts nobody has verified yet.
+    pub unverified: usize,
     pub errors: Vec<(String, String)>,
     pub has_git: bool,
 }
@@ -29,6 +30,7 @@ pub fn forum_info(i: &Index) -> ForumInfo {
         tags: i.forum.config.tags.clone(),
         posts: i.entries.len(),
         drafts: i.entries.iter().filter(|e| e.post.draft).count(),
+        unverified: i.entries.iter().filter(|e| !e.post.draft && e.post.author.is_agent() && e.post.verified.is_none()).count(),
         errors: i.errors.clone(),
         has_git: i.has_git,
     }
@@ -264,7 +266,7 @@ pub fn file(index: &Index, path: &str, sha: Option<&str>) -> Result<FileOut, Str
     let gone = head_text.is_none();
     let changed = head_text.is_some() && head_text != text;
     let diff = if changed {
-        let out = Command::new("git")
+        let out = forum_core::git::command()
             .arg("-C")
             .arg(&index.forum.root)
             .args(["diff", "--no-color", "-M"])
@@ -306,7 +308,7 @@ pub fn commit(index: &Index, sha: &str) -> Result<CommitOut, String> {
     if !sha.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err("not a commit id".into());
     }
-    let out = Command::new("git")
+    let out = forum_core::git::command()
         .arg("-C")
         .arg(&index.forum.root)
         .args(["show", "--no-color", "--stat", "--patch", "--format=%H%x1f%an%x1f%at%x1f%s%x1f%b%x1e"])
@@ -341,7 +343,7 @@ pub fn commit(index: &Index, sha: &str) -> Result<CommitOut, String> {
 }
 
 pub fn tracked_files(root: &Path) -> Vec<String> {
-    Command::new("git")
+    forum_core::git::command()
         .arg("-C")
         .arg(root)
         .args(["ls-files", "--cached", "--others", "--exclude-standard"])
@@ -362,7 +364,7 @@ pub struct Completion {
 
 pub fn recent_commits(root: &Path, prefix: &str) -> Vec<Completion> {
     let p = prefix.to_lowercase();
-    Command::new("git")
+    forum_core::git::command()
         .arg("-C")
         .arg(root)
         .args(["log", "-200", "--format=%h%x09%s"])
