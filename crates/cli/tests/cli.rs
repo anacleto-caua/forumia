@@ -39,30 +39,44 @@ fn task_lifecycle() {
     git(&dir, &["add", "-A"]);
     git(&dir, &["commit", "-qm", "init"]);
 
-    ok(&dir, &["init", "t", "--tags", "core"]);
-    let task = ok(&dir, &["new", "task", "-t", "Parse posts", "--tags", "core", "--body", "Lines [[src/a.rs#L2]]"]);
+    ok(&dir, &["init", "t"]);
+    let task = ok(&dir, &["new", "-t", "Parse entries", "--tags", "task,core", "--body", "Lines [[src/a.rs#L2]]"]);
     assert_eq!(task.len(), 6);
     let body = std::fs::read_to_string(dir.join(format!(".forum/posts/{task}.md"))).unwrap();
     assert!(body.contains("[[src/a.rs#L2@"), "link pinned: {body}");
+    assert!(body.contains("files:") && body.contains("src/a.rs#L2@"), "mention copied to files: {body}");
 
     assert!(ok(&dir, &["search", "parse"]).contains(&task));
     assert!(ok(&dir, &["about", "src/a.rs#L2"]).contains(&task));
     ok(&dir, &["status", &task, "doing"]);
-    let reply = ok(&dir, &["reply", &task, "--body", "Started."]);
-    assert!(ok(&dir, &["show", &task]).contains(&reply));
+    let c = ok(&dir, &["comment", &task, "--body", "Started."]);
+    assert!(ok(&dir, &["show", &task]).contains(&c));
 
-    std::fs::write(dir.join("src/a.rs"), "one\nTWO\nthree\n").unwrap();
+    // A question to the user waits until they comment on it.
+    let q = ok(&dir, &["new", "-t", "Keep 3?", "--tags", "question", "--to", "user", "--set", "priority=high"]);
+    assert!(ok(&dir, &["waiting"]).contains(&q));
+    assert!(ok(&dir, &["search", "priority:high"]).contains(&q));
+    ok(&dir, &["comment", &q, "--body", "yes"]);
+    assert_eq!(ok(&dir, &["waiting"]), "");
+    assert!(ok(&dir, &["tags"]).starts_with("task"));
+
+    std::fs::write(dir.join("src/a.rs"), "one
+TWO
+three
+").unwrap();
     git(&dir, &["commit", "-qam", &format!("{task}: change two")]);
-    let s = ok(&dir, &["search", "kind:task"]);
+    let s = ok(&dir, &["search", "tag:task"]);
     assert!(!s.contains(&task) && s.contains("+1 stale"), "{s}");
     assert!(ok(&dir, &["show", &task]).contains("change two"), "commit listed");
 
     ok(&dir, &["status", &task, "done"]);
     assert!(ok(&dir, &["tracker"]).contains(&format!("done {task}")));
-    let bad = forum(&dir, &["new", "task", "-t", "x", "--tags", "nope"]);
+    let bad = forum(&dir, &["status", &q, "doing"]);
     assert!(!bad.status.success());
-    assert!(String::from_utf8_lossy(&bad.stderr).contains("not in forum.yaml"));
-    let json: serde_json::Value = serde_json::from_str(&ok(&dir, &["search", "kind:task", "-d", "1", "--json"])).unwrap();
+    assert!(String::from_utf8_lossy(&bad.stderr).contains("not a status"));
+    let json: serde_json::Value = serde_json::from_str(&ok(&dir, &["search", "tag:task", "-d", "1", "--json"])).unwrap();
     assert_eq!(json["hits"][0]["id"], task.as_str());
+    ok(&dir, &["migrate"]);
+    ok(&dir, &["check"]);
     std::fs::remove_dir_all(&dir).ok();
 }

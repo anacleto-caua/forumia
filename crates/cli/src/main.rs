@@ -7,12 +7,11 @@ mod out;
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::{Parser, Subcommand};
-use forum_core::git::Git;
 use forum_core::index::Index;
-use forum_core::model::{Author, Kind, Post, Source, Status, Verified};
+use forum_core::model::{Author, Post, Source, Status, Value, KNOWN_FIELDS, LEGACY_FIELDS, RESERVED_TAGS};
 use forum_core::search::{self, Options};
 use forum_core::workspace::Workspace;
-use forum_core::{links, query, validate, Forum};
+use forum_core::{frontmatter, index, links, ops, query, validate, Forum};
 use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
@@ -35,14 +34,11 @@ enum Cmd {
     Init {
         /// Name used by other forums to link here (lowercase).
         name: Option<String>,
-        /// Allowed tags, comma-separated.
-        #[arg(long, value_delimiter = ',')]
-        tags: Vec<String>,
         /// What the project is for.
         #[arg(long)]
         goal: Option<String>,
     },
-    /// Search posts. See `forum help-query` for the language.
+    /// Search entries. See `forum help-query` for the language.
     #[command(visible_alias = "s")]
     Search {
         query: Vec<String>,
@@ -57,13 +53,13 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Show a post with its thread.
+    /// Show an entry with its comments.
     Show {
         id: String,
         #[arg(long)]
         json: bool,
     },
-    /// Posts that link to a file (or a line of it): `forum about src/x.rs#L40`.
+    /// Entries that link to a file (or a line of it): `forum about src/x.rs#L40`.
     About {
         path: String,
         #[arg(long, short)]
@@ -71,63 +67,68 @@ enum Cmd {
         #[arg(long)]
         json: bool,
     },
-    /// Start a thread. The body comes from --body or stdin.
+    /// Write an entry. The body comes from --body or stdin.
     New {
-        /// task, question, decision, finding or note.
-        kind: String,
+        /// One line; an entry needs a title or a body.
         #[arg(long, short)]
-        title: String,
+        title: Option<String>,
+        /// Free tags; task, decision and question are reserved.
         #[arg(long, value_delimiter = ',')]
         tags: Vec<String>,
+        /// Address the entry to someone (`user`): it waits on them.
+        #[arg(long)]
+        to: Option<String>,
         #[arg(long, short)]
         body: Option<String>,
-        /// IDs this post replaces.
+        /// Code the entry is about: path or path#L40-72 (repeatable).
+        #[arg(long)]
+        file: Vec<String>,
+        /// A related entry, `@commit` or `forum:id` (repeatable).
+        #[arg(long)]
+        link: Vec<String>,
+        /// A field of your own: key=value (repeatable).
+        #[arg(long = "set", value_name = "KEY=VALUE")]
+        set: Vec<String>,
+        /// IDs this entry replaces.
         #[arg(long, value_delimiter = ',')]
         supersedes: Vec<String>,
         /// The part of the conversation this came from (agents).
         #[arg(long)]
         excerpt: Option<String>,
-        /// Force a draft, or force a published post.
-        #[arg(long, conflicts_with = "publish")]
-        draft: bool,
-        #[arg(long)]
-        publish: bool,
-        /// Starting status (tasks: todo, doing; questions: open).
+        /// Starting status (tasks: todo, doing; others: open).
         #[arg(long)]
         status: Option<String>,
     },
-    /// Reply in a thread. The body comes from --body or stdin.
-    Reply {
-        /// The post to reply to (its thread is found automatically).
+    /// Comment on an entry. The body comes from --body or stdin.
+    Comment {
+        /// The entry (or comment) to comment on.
         id: String,
-        /// Mark this reply as an answer (question threads).
-        #[arg(long)]
-        answer: bool,
         #[arg(long, short)]
         body: Option<String>,
         #[arg(long)]
         excerpt: Option<String>,
+        #[arg(long)]
+        file: Vec<String>,
+        #[arg(long)]
+        link: Vec<String>,
+        #[arg(long, value_delimiter = ',')]
+        tags: Vec<String>,
+        #[arg(long = "set", value_name = "KEY=VALUE")]
+        set: Vec<String>,
     },
-    /// Set a thread's status: todo, doing, done, blocked, open, resolved.
+    /// Set an entry's status: todo, doing, done, blocked (tasks); open, resolved.
     Status { id: String, status: String },
-    /// Accept an answer to a question (also resolves it).
-    Accept { question: String, answer: String },
     /// Mark <old> as replaced by <new>.
     Supersede { old: String, new: String },
-    /// Mark an agent post as checked by you.
-    Verify { id: String },
-    /// Publish a draft.
-    Approve { id: String },
-    /// Delete a draft you don't want.
-    Discard { id: String },
-    /// List or add allowed tags.
-    Tag {
-        #[command(subcommand)]
-        cmd: TagCmd,
-    },
+    /// Entries waiting on someone (default: the user).
+    Waiting { who: Option<String> },
+    /// List the tags in use, with counts.
+    Tags,
+    /// Rewrite an old-format forum in the current format.
+    Migrate,
     /// Print the overview (goal, tasks, decisions, open, log).
     Tracker,
-    /// Check every post: format, references, links, staleness.
+    /// Check every entry: format, references, links, staleness.
     Check {
         /// Pin unpinned file links to HEAD.
         #[arg(long)]
@@ -157,14 +158,8 @@ enum Cmd {
 }
 
 #[derive(Subcommand)]
-enum TagCmd {
-    List,
-    Add { names: Vec<String> },
-}
-
-#[derive(Subcommand)]
 enum ImportCmd {
-    /// Turn a TRACKER.md into posts.
+    /// Turn a TRACKER.md into entries.
     Tracker { file: PathBuf },
 }
 
@@ -231,13 +226,98 @@ fn author(as_human: bool, f: Option<&Forum>) -> Author {
     forum_core::ops::human_author(&std::env::current_dir().unwrap_or_default())
 }
 
-/// Pin file links to HEAD and print any warnings.
-fn prepare_body(f: &Forum, body: &str) -> String {
-    let (body, warnings) = forum_core::ops::prepare_body(f, body);
-    for w in warnings {
+/// Run `ops::prepare` and print its warnings, plus one for each new tag that
+/// is close to a tag already in use.
+fn prepare(f: &Forum, p: &mut Post) {
+    for w in ops::prepare(f, p) {
         eprintln!("forum: warning: {w}");
     }
-    body
+    if p.tags.is_empty() {
+        return;
+    }
+    let Ok(index) = Index::load(f.clone()) else { return };
+    let in_use = tags_in_use(&index);
+    for t in &p.tags {
+        if in_use.iter().any(|(u, _)| u == t) {
+            continue;
+        }
+        let near = ops::near_tags(t, in_use.iter().map(|(u, _)| u.as_str()));
+        if !near.is_empty() {
+            eprintln!("forum: warning: new tag {t:?}; close tags already in use: {}", near.join(", "));
+        }
+    }
+}
+
+/// Tags in use with their counts, reserved tags first, then by count.
+fn tags_in_use(index: &Index) -> Vec<(String, usize)> {
+    let mut counts: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
+    for e in &index.entries {
+        for t in &e.post.tags {
+            *counts.entry(t).or_default() += 1;
+        }
+    }
+    let mut v: Vec<(String, usize)> = counts.into_iter().map(|(t, n)| (t.to_string(), n)).collect();
+    v.sort_by(|a, b| {
+        let ra = RESERVED_TAGS.iter().position(|r| *r == a.0).unwrap_or(usize::MAX);
+        let rb = RESERVED_TAGS.iter().position(|r| *r == b.0).unwrap_or(usize::MAX);
+        ra.cmp(&rb).then(b.1.cmp(&a.1)).then(a.0.cmp(&b.0))
+    });
+    v
+}
+
+/// `true`/`false`, a number, a comma-separated list, or text.
+fn parse_value(s: &str) -> Value {
+    let s = s.trim();
+    let is_num = s.chars().any(|c| c.is_ascii_digit())
+        && s.chars().all(|c| c.is_ascii_digit() || matches!(c, '.' | '-'))
+        && s.parse::<f64>().is_ok();
+    match s {
+        "true" => Value::Bool(true),
+        "false" => Value::Bool(false),
+        _ if is_num => Value::Num(s.to_string()),
+        _ if s.contains(',') => Value::List(s.split(',').map(parse_value).collect()),
+        _ => Value::Str(s.to_string()),
+    }
+}
+
+/// Add `--file`, `--link` and `--set` to an entry.
+fn apply_extras(p: &mut Post, files: &[String], links: &[String], sets: &[String]) -> Result<()> {
+    for f in files {
+        let l = links::parse_ref(&f.replace('\\', "/")).map_err(|e| anyhow!("--file {f}: {e}"))?;
+        if !l.is_file() {
+            bail!("--file {f} is not a file path; use --link for entries and commits");
+        }
+        p.files.push(l);
+    }
+    for l in links {
+        let link = links::parse_ref(l.trim_start_matches('#')).map_err(|e| anyhow!("--link {l}: {e}"))?;
+        if link.is_file() {
+            bail!("--link {l} is code; use --file");
+        }
+        p.links.push(link);
+    }
+    for kv in sets {
+        let (k, v) = kv.split_once('=').ok_or_else(|| anyhow!("--set takes key=value, got {kv:?}"))?;
+        let k = k.trim();
+        if KNOWN_FIELDS.contains(&k) || LEGACY_FIELDS.contains(&k) {
+            bail!("{k} is a field the tool uses; --set is for your own fields");
+        }
+        if !validate::valid_field_name(k) {
+            bail!("{k:?} can't be a field name; use lowercase letters, digits, - or _");
+        }
+        let v = parse_value(v);
+        match p.fields.iter_mut().find(|(n, _)| n == k) {
+            Some(slot) => slot.1 = v,
+            None => p.fields.push((k.to_string(), v)),
+        }
+    }
+    Ok(())
+}
+
+fn with_excerpt(p: &mut Post, excerpt: Option<String>) {
+    if let Some(x) = excerpt {
+        p.source = Some(Source { session: p.author.session.clone(), excerpt: x });
+    }
 }
 
 fn resolve_id(f: &Forum, id: &str) -> Result<String> {
@@ -245,13 +325,13 @@ fn resolve_id(f: &Forum, id: &str) -> Result<String> {
     if f.exists(&id) {
         Ok(id)
     } else {
-        bail!("no post {id} in forum {}", f.name())
+        bail!("no entry {id} in forum {}", f.name())
     }
 }
 
 fn run(cli: Cli) -> Result<()> {
     match cli.cmd {
-        Cmd::Init { name, tags, goal } => {
+        Cmd::Init { name, goal } => {
             let dir = cli.forum.clone().unwrap_or(std::env::current_dir()?);
             let name = match name {
                 Some(n) => n,
@@ -262,7 +342,6 @@ fn run(cli: Cli) -> Result<()> {
                     .ok_or_else(|| anyhow!("give the forum a name: forum init <name>"))?,
             };
             let mut f = Forum::init(&dir, &name)?;
-            f.config.tags = tags;
             f.config.goal = goal.unwrap_or_default();
             f.save_config()?;
             println!("created {} (forum {name})", f.dir().display());
@@ -279,7 +358,7 @@ fn run(cli: Cli) -> Result<()> {
             let f = forum(&cli.forum)?;
             let id = resolve_id(&f, &id)?;
             let index = Index::load(f)?;
-            out::thread(&index, &id, json)?;
+            out::show(&index, &id, json)?;
         }
         Cmd::About { path, depth, json } => {
             let index = Index::load(forum(&cli.forum)?)?;
@@ -288,51 +367,40 @@ fn run(cli: Cli) -> Result<()> {
             let r = search::search(&[&index], &q, &Options { depth, ..Options::default() });
             out::results(&[&index], &r, json, false)?;
         }
-        Cmd::New { kind, title, tags, body, supersedes, excerpt, draft, publish, status } => {
+        Cmd::New { title, tags, to, body, file, link, set, supersedes, excerpt, status } => {
             let f = forum(&cli.forum)?;
-            let kind = Kind::parse(&kind).filter(|k| k.is_root()).ok_or_else(|| {
-                anyhow!("kind is task, question, decision, finding or note (replies use `forum reply`)")
-            })?;
-            let body = prepare_body(&f, &read_body(body)?);
+            let body = read_body(body)?;
+            let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+            if title.is_none() && body.trim().is_empty() {
+                bail!("an entry needs a title or a body (--title, --body or stdin)");
+            }
             let a = author(cli.as_human, Some(&f));
-            let mut p = Post::new_root(f.new_id(), kind, title.trim().to_string(), tags, a, body);
+            let mut p = Post::new(f.new_id(), title, tags, a, body);
+            p.to = to.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
             p.supersedes = supersedes.iter().map(|s| resolve_id(&f, s)).collect::<Result<_>>()?;
             if let Some(s) = status {
-                p.status = Some(Status::parse(&s).ok_or_else(|| anyhow!("unknown status {s}"))?);
+                let s = Status::parse(&s).ok_or_else(|| anyhow!("unknown status {s}"))?;
+                check_status(&p, s)?;
+                p.status = Some(s);
             }
-            if let Some(x) = excerpt {
-                p.source = Some(Source { session: p.author.session.clone(), excerpt: x });
-            }
-            p.draft = draft
-                || (!publish && p.author.is_agent() && f.config.agent_drafts && kind != Kind::Task);
+            apply_extras(&mut p, &file, &link, &set)?;
+            with_excerpt(&mut p, excerpt);
+            prepare(&f, &mut p);
             f.create(&p)?;
             println!("{}", p.id);
-            if p.draft {
-                eprintln!("forum: {} is a draft until a human approves it (forum approve {})", p.id, p.id);
-            }
         }
-        Cmd::Reply { id, answer, body, excerpt } => {
+        Cmd::Comment { id, body, excerpt, file, link, tags, set } => {
             let f = forum(&cli.forum)?;
-            let target = f.read(&resolve_id(&f, &id)?)?;
-            let thread = target.thread_id().to_string();
-            let root = f.read(&thread)?;
-            let kind = if answer {
-                if root.kind != Kind::Question {
-                    bail!("answers go in question threads; {thread} is a {}", root.kind);
-                }
-                Kind::Answer
-            } else {
-                Kind::Reply
-            };
-            let body = prepare_body(&f, &read_body(body)?);
-            if body.is_empty() {
-                bail!("a reply needs a body (--body or stdin)");
+            let on = resolve_id(&f, &id)?;
+            let body = read_body(body)?;
+            if body.trim().is_empty() {
+                bail!("a comment needs a body (--body or stdin)");
             }
-            let reply_to = (target.id != thread).then(|| target.id.clone());
-            let mut p = Post::new_reply(f.new_id(), kind, thread, reply_to, author(cli.as_human, Some(&f)), body);
-            if let Some(x) = excerpt {
-                p.source = Some(Source { session: p.author.session.clone(), excerpt: x });
-            }
+            let mut p = Post::comment(f.new_id(), on, author(cli.as_human, Some(&f)), body);
+            p.tags = tags;
+            apply_extras(&mut p, &file, &link, &set)?;
+            with_excerpt(&mut p, excerpt);
+            prepare(&f, &mut p);
             f.create(&p)?;
             println!("{}", p.id);
         }
@@ -340,24 +408,10 @@ fn run(cli: Cli) -> Result<()> {
             let f = forum(&cli.forum)?;
             let mut p = f.read(&resolve_id(&f, &id)?)?;
             let s = Status::parse(&status).ok_or_else(|| anyhow!("unknown status {status}"))?;
-            if !p.is_root() {
-                bail!("{} is a reply; set the status on its thread {}", p.id, p.thread_id());
-            }
+            check_status(&p, s)?;
             p.status = Some(s);
             f.save(&p)?;
             println!("{} {s}", p.id);
-        }
-        Cmd::Accept { question, answer } => {
-            let f = forum(&cli.forum)?;
-            let mut q = f.read(&resolve_id(&f, &question)?)?;
-            let a = f.read(&resolve_id(&f, &answer)?)?;
-            if a.kind != Kind::Answer || a.thread.as_deref() != Some(&q.id) {
-                bail!("{} is not an answer in thread {}", a.id, q.id);
-            }
-            q.accepted = Some(a.id.clone());
-            q.status = Some(Status::Resolved);
-            f.save(&q)?;
-            println!("{} accepted {}", q.id, a.id);
         }
         Cmd::Supersede { old, new } => {
             let f = forum(&cli.forum)?;
@@ -369,56 +423,24 @@ fn run(cli: Cli) -> Result<()> {
             f.save(&n)?;
             println!("{} supersedes {old}", n.id);
         }
-        Cmd::Verify { id } => {
-            let f = forum(&cli.forum)?;
-            let mut p = f.read(&resolve_id(&f, &id)?)?;
-            if !p.author.is_agent() {
-                bail!("only agent posts are verified; {} was written by a human", p.id);
-            }
-            let by = author(true, None).name.unwrap_or_default();
-            p.verified = Some(Verified { by, at: forum_core::model::now() });
-            f.save(&p)?;
-            println!("{} verified", p.id);
-        }
-        Cmd::Approve { id } => {
-            let f = forum(&cli.forum)?;
-            let mut p = f.read(&resolve_id(&f, &id)?)?;
-            p.draft = false;
-            f.save(&p)?;
-            println!("{} published", p.id);
-        }
-        Cmd::Discard { id } => {
-            let f = forum(&cli.forum)?;
-            let p = f.read(&resolve_id(&f, &id)?)?;
-            if !p.draft {
-                bail!("{} is published; supersede it instead of deleting", p.id);
-            }
-            std::fs::remove_file(f.post_path(&p.id))?;
-            println!("{} discarded", p.id);
-        }
-        Cmd::Tag { cmd } => {
-            let mut f = forum(&cli.forum)?;
-            match cmd {
-                TagCmd::List => {
-                    for t in &f.config.tags {
-                        println!("{t}");
-                    }
-                }
-                TagCmd::Add { names } => {
-                    for n in names {
-                        if !forum_core::config::valid_tag(&n) {
-                            bail!("tag {n:?} must be lowercase letters, digits, - or _");
-                        }
-                        if !f.config.has_tag(&n) {
-                            f.config.tags.push(n);
-                        }
-                    }
-                    f.config.tags.sort();
-                    f.save_config()?;
-                    println!("{}", f.config.tags.join(", "));
-                }
+        Cmd::Waiting { who } => {
+            let index = Index::load(forum(&cli.forum)?)?;
+            let who = who.unwrap_or_else(|| "user".into());
+            let mut hits: Vec<_> =
+                index.entries.iter().filter(|e| !e.is_superseded() && out::waits_on(e, &who)).collect();
+            hits.sort_by_key(|e| std::cmp::Reverse(e.post.created));
+            for e in hits {
+                println!("{}", out::line(&index, e, false));
             }
         }
+        Cmd::Tags => {
+            let index = Index::load(forum(&cli.forum)?)?;
+            for (t, n) in tags_in_use(&index) {
+                let reserved = if RESERVED_TAGS.contains(&t.as_str()) { "  (reserved)" } else { "" };
+                println!("{t}  {n}{reserved}");
+            }
+        }
+        Cmd::Migrate => migrate(&forum(&cli.forum)?)?,
         Cmd::Tracker => {
             let index = Index::load(forum(&cli.forum)?)?;
             print!("{}", forum_core::tracker::render(&index, 60));
@@ -491,6 +513,54 @@ fn workspace_indexes() -> Result<Vec<Index>> {
     forums.into_iter().map(|f| Index::load(f).map_err(Into::into)).collect()
 }
 
+/// The status must be one the entry may have.
+fn check_status(p: &Post, s: Status) -> Result<()> {
+    if p.statuses().contains(&s) {
+        return Ok(());
+    }
+    let allowed: Vec<_> = p.statuses().iter().map(|s| s.as_str()).collect();
+    if p.is_task() {
+        bail!("{s} is not a task status; use {}", allowed.join(", "));
+    }
+    bail!(
+        "{s} is not a status of an entry that isn't a task (todo, doing, done and blocked need the task tag); use {}",
+        allowed.join(", ")
+    )
+}
+
+/// Rewrite every old-format entry (and `forum.yaml`) in the current format.
+fn migrate(f: &Forum) -> Result<()> {
+    let mut total = 0;
+    let mut done = 0;
+    let mut failed: Vec<(String, String)> = Vec::new();
+    for stamp in f.list()? {
+        total += 1;
+        let path = f.post_path(&stamp.id);
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                failed.push((stamp.id, e.to_string()));
+                continue;
+            }
+        };
+        match frontmatter::parse_full(&text) {
+            Ok((p, true)) => match f.save(&p) {
+                Ok(()) => done += 1,
+                Err(e) => failed.push((stamp.id, e.to_string())),
+            },
+            Ok((_, false)) => {}
+            Err(e) => failed.push((stamp.id, e)),
+        }
+    }
+    f.save_config()?;
+    index::clear_cache(f);
+    println!("migrated {done} of {total} entries");
+    for (id, e) in failed {
+        println!("{id}: {e}");
+    }
+    Ok(())
+}
+
 fn check(f: &Forum, fix: bool) -> Result<()> {
     let (posts, errors) = f.load_all()?;
     let mut problems = 0;
@@ -498,24 +568,33 @@ fn check(f: &Forum, fix: bool) -> Result<()> {
         println!("{e}");
         problems += 1;
     }
+    for stamp in f.list()? {
+        let legacy = std::fs::read_to_string(f.post_path(&stamp.id))
+            .ok()
+            .and_then(|t| frontmatter::parse_full(&t).ok())
+            .is_some_and(|(_, legacy)| legacy);
+        if legacy {
+            println!("{}: old format; run forum migrate", stamp.id);
+            problems += 1;
+        }
+    }
     if fix {
-        let git = Git::open(&f.root).and_then(|g| g.head().map(|h| (g, h)));
-        if let Some((_, head)) = git {
-            let short = head.to_hex_with_len(10).to_string();
-            for p in &posts {
-                let (body, pinned) = links::pin(&p.body, f.name(), &short);
-                if !pinned.is_empty() {
-                    let mut q = p.clone();
-                    q.body = body;
-                    f.save(&q)?;
-                    println!("{}: pinned {}", p.id, pinned.join(", "));
-                }
+        for p in &posts {
+            let mut q = p.clone();
+            ops::prepare(f, &mut q);
+            if &q != p {
+                f.save(&q)?;
+                println!("{}: pinned its code links", p.id);
             }
         }
     }
     let (posts, _) = f.load_all()?;
     for p in &posts {
         for msg in validate::post(p, &f.config) {
+            // Old-format files are already reported once above.
+            if msg.contains("forum migrate") {
+                continue;
+            }
             println!("{}: {msg}", p.id);
             problems += 1;
         }
@@ -531,15 +610,19 @@ fn check(f: &Forum, fix: bool) -> Result<()> {
             .anchors
             .iter()
             .filter(|a| matches!(a.state, forum_core::stale::AnchorState::Stale | forum_core::stale::AnchorState::Gone))
-            .map(|a| {
-                let l = &e.links[a.link as usize];
-                format!("{} {}", l.target, if a.state == forum_core::stale::AnchorState::Gone { "is gone" } else { "changed" })
+            .filter_map(|a| {
+                let l = e.link(a.link as usize)?;
+                Some(format!(
+                    "{} {}",
+                    l.target,
+                    if a.state == forum_core::stale::AnchorState::Gone { "is gone" } else { "changed" }
+                ))
             })
             .collect();
         println!("{}: stale: {}", e.post.id, what.join("; "));
     }
     println!(
-        "{} posts, {problems} problem{}, {} stale",
+        "{} entries, {problems} problem{}, {} stale",
         posts.len(),
         if problems == 1 { "" } else { "s" },
         stale.len()

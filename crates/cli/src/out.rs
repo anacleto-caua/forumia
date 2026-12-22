@@ -1,27 +1,17 @@
-//! Printing results and threads: short plain lines for people and agents,
+//! Printing results and entries: short plain lines for people and agents,
 //! or `--json` for programs.
 
 use anyhow::{anyhow, Result};
 use forum_core::index::{Entry, Index};
+use forum_core::model::Value as Field;
 use forum_core::search::Results;
 use forum_core::stale::AnchorState;
 use serde_json::{json, Value};
 
-fn first_line(s: &str, max: usize) -> String {
-    let line = s.lines().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
-    if line.chars().count() > max {
-        let mut t: String = line.chars().take(max - 1).collect();
-        t.push('…');
-        t
-    } else {
-        line.to_string()
-    }
-}
-
 fn flags(e: &Entry) -> String {
     let mut f = Vec::new();
-    if e.post.draft {
-        f.push("draft");
+    if e.waiting {
+        f.push("waiting");
     }
     if e.is_superseded() {
         f.push("superseded");
@@ -30,52 +20,76 @@ fn flags(e: &Entry) -> String {
     } else if e.is_stale() {
         f.push("stale");
     }
-    if e.post.verified.is_some() {
-        f.push("verified");
-    }
     f.join(",")
 }
 
-/// One line per post: id, kind, status, flags, title (or the start of a reply).
+/// Whether `e` waits on `who`: addressed to them, ignoring case. `user` and
+/// `human` are the same person.
+pub fn waits_on(e: &Entry, who: &str) -> bool {
+    let who = who.trim().to_lowercase();
+    let is_user = |s: &str| s == "user" || s == "human";
+    e.waiting
+        && e.post.to.as_deref().is_some_and(|t| {
+            let t = t.trim().to_lowercase();
+            t == who || (is_user(&t) && is_user(&who))
+        })
+}
+
+/// One line per entry: id, label, status, flags, headline, date, author.
 pub fn line(index: &Index, e: &Entry, show_forum: bool) -> String {
     let p = &e.post;
-    let root = index.root_of(e);
-    let status = root.post.status.map(|s| s.as_str()).unwrap_or("-");
-    let what = match &p.title {
-        Some(t) => t.clone(),
-        None => format!("re {}: {}", root.post.id, first_line(&p.body, 60)),
-    };
-    let tags = if root.post.tags.is_empty() { String::new() } else { format!("  [{}]", root.post.tags.join(",")) };
+    let status = p.status.map(|s| s.as_str()).unwrap_or("-");
     let forum = if show_forum { format!("{}:", index.name()) } else { String::new() };
     let fl = flags(e);
-    let fl = if fl.is_empty() { String::new() } else { format!(" ({fl})") };
+    let fl = if fl.is_empty() { String::new() } else { format!("{fl}  ") };
     format!(
-        "{forum}{}  {:<8} {:<8} {what}{fl}{tags}  {} {}",
+        "{forum}{}  {}  {status}  {fl}{}  {} {}",
         p.id,
-        p.kind.as_str(),
-        status,
+        p.label(),
+        p.headline(),
         p.created.format("%Y-%m-%d"),
         p.author.short()
     )
 }
 
+fn field_json(v: &Field) -> Value {
+    match v {
+        Field::Str(s) => json!(s),
+        Field::Num(s) => s
+            .parse::<i64>()
+            .map(|n| json!(n))
+            .or_else(|_| s.parse::<f64>().map(|n| json!(n)))
+            .unwrap_or_else(|_| json!(s)),
+        Field::Bool(b) => json!(b),
+        Field::List(l) => Value::Array(l.iter().map(field_json).collect()),
+    }
+}
+
 pub fn view(index: &Index, e: &Entry) -> Value {
     let p = &e.post;
+    let mut fields = serde_json::Map::new();
+    for (k, v) in &p.fields {
+        fields.insert(k.clone(), field_json(v));
+    }
     json!({
         "forum": index.name(),
         "id": p.id,
-        "kind": p.kind.as_str(),
         "title": p.title,
-        "status": index.root_of(e).post.status.map(|s| s.as_str()),
-        "tags": index.root_of(e).post.tags,
-        "thread": p.thread_id(),
-        "reply_to": p.reply_to,
-        "accepted": p.accepted,
+        "headline": p.headline(),
+        "tags": p.tags,
+        "label": p.label(),
+        "status": p.status.map(|s| s.as_str()),
+        "on": p.on,
+        "to": p.to,
+        "files": p.files.iter().map(|l| l.to_ref()).collect::<Vec<_>>(),
+        "links": p.links.iter().map(|l| l.to_ref()).collect::<Vec<_>>(),
         "supersedes": p.supersedes,
         "superseded_by": e.superseded_by,
-        "draft": p.draft,
-        "verified": p.verified.as_ref().map(|v| json!({"by": v.by, "at": v.at})),
+        "fields": fields,
+        "comments": e.comments.iter().map(|&i| index.entries[i].post.id.clone()).collect::<Vec<_>>(),
+        "waiting": e.waiting,
         "stale": e.is_stale(),
+        "level": e.level(),
         "author": {
             "kind": if p.author.is_agent() { "agent" } else { "human" },
             "name": p.author.name, "email": p.author.email, "tool": p.author.tool,
@@ -83,7 +97,6 @@ pub fn view(index: &Index, e: &Entry) -> Value {
         },
         "created": p.created,
         "last_active": e.last_active,
-        "links": e.links.iter().map(|l| l.to_string()).collect::<Vec<_>>(),
         "linked_from": e.incoming.iter().map(|&i| index.entries[i].post.id.clone()).collect::<Vec<_>>(),
         "commits": index.commits_of(&p.id),
         "source": p.source.as_ref().map(|s| json!({"session": s.session, "excerpt": s.excerpt})),
@@ -136,62 +149,99 @@ pub fn hidden_line(r: &Results) -> Option<String> {
     (!parts.is_empty()).then(|| parts.join(", "))
 }
 
-pub fn thread(index: &Index, id: &str, as_json: bool) -> Result<()> {
-    let e = index.get(id).ok_or_else(|| anyhow!("no post {id}"))?;
-    let root = index.root_of(e);
-    let posts: Vec<&Entry> = std::iter::once(root).chain(root.replies.iter().map(|&i| &index.entries[i])).collect();
+/// Every comment under `e`, depth first, oldest first, with its depth (1 for
+/// a direct comment).
+fn descendants<'a>(index: &'a Index, e: &'a Entry, depth: usize, out: &mut Vec<(usize, &'a Entry)>) {
+    for &i in &e.comments {
+        let c = &index.entries[i];
+        out.push((depth, c));
+        descendants(index, c, depth + 1, out);
+    }
+}
+
+/// An entry with its comments nested under it.
+pub fn show(index: &Index, id: &str, as_json: bool) -> Result<()> {
+    let e = index.get(id).ok_or_else(|| anyhow!("no entry {id}"))?;
+    let mut comments = Vec::new();
+    descendants(index, e, 1, &mut comments);
     if as_json {
-        let v: Vec<Value> = posts.iter().map(|p| view(index, p)).collect();
-        println!("{}", serde_json::to_string_pretty(&json!({ "thread": v }))?);
+        let list: Vec<Value> = comments
+            .iter()
+            .map(|(d, c)| {
+                let mut v = view(index, c);
+                v["depth"] = json!(d);
+                v
+            })
+            .collect();
+        let mut v = view(index, e);
+        v["thread"] = json!(list);
+        println!("{}", serde_json::to_string_pretty(&v)?);
         return Ok(());
     }
-    let p = &root.post;
-    println!("{}", line(index, root, false));
+    let p = &e.post;
+    println!("{}", line(index, e, false));
     if let Some(t) = &p.title {
         println!("# {t}");
     }
-    print_meta(index, root);
+    print_meta(index, e);
     if !p.body.is_empty() {
         println!("\n{}", p.body);
     }
-    for r in posts.iter().skip(1) {
-        let q = &r.post;
-        let mut head = format!("\n--- {} {} by {} on {}", q.id, q.kind, q.author.short(), q.created.format("%Y-%m-%d"));
-        if p.accepted.as_deref() == Some(&q.id) {
-            head.push_str(" [accepted]");
-        }
-        if let Some(to) = &q.reply_to {
-            head.push_str(&format!(" (to {to})"));
-        }
-        let fl = flags(r);
+    for (d, c) in comments {
+        let pad = "  ".repeat(d);
+        let q = &c.post;
+        let mut head = format!("{pad}--- {} by {} on {}", q.id, q.author.short(), q.created.format("%Y-%m-%d %H:%M"));
+        let fl = flags(c);
         if !fl.is_empty() {
             head.push_str(&format!(" ({fl})"));
         }
-        println!("{head}");
-        print_meta(index, r);
-        println!("{}", q.body);
+        println!("\n{head}");
+        if let Some(t) = &q.title {
+            println!("{pad}# {t}");
+        }
+        if !q.tags.is_empty() {
+            println!("{pad}tags: {}", q.tags.join(", "));
+        }
+        for l in q.body.lines() {
+            if l.is_empty() {
+                println!();
+            } else {
+                println!("{pad}{l}");
+            }
+        }
     }
     Ok(())
 }
 
 fn print_meta(index: &Index, e: &Entry) {
     let p = &e.post;
-    if p.title.is_some() {
-        println!("by {} on {}", p.author.short(), p.created.format("%Y-%m-%d %H:%M"));
-    }
-    if let Some(v) = &p.verified {
-        println!("verified by {} on {}", v.by, v.at.format("%Y-%m-%d"));
-    }
-    for a in &e.anchors {
-        let l = &e.links[a.link as usize];
-        match a.state {
-            AnchorState::Stale => println!("stale: {} changed since it was linked", l.target),
-            AnchorState::Gone => println!("gone: {} no longer exists", l.target),
-            _ => {}
+    println!("by {} on {}", p.author.short(), p.created.format("%Y-%m-%d %H:%M"));
+    if let Some(on) = &p.on {
+        let root = &index.entries[e.root];
+        if root.post.id != *on {
+            println!("comment on {on} (in {})", root.post.id);
+        } else {
+            println!("comment on {on}");
         }
-        if let Some(m) = &a.moved_to {
-            println!("moved: {} is now {m}", l.target);
-        }
+    }
+    if let Some(to) = &p.to {
+        println!("to: {to}{}", if e.waiting { " (waiting)" } else { "" });
+    }
+    if !p.tags.is_empty() {
+        println!("tags: {}", p.tags.join(", "));
+    }
+    for (k, v) in &p.fields {
+        println!("{k}: {v}");
+    }
+    for (i, l) in p.refs().enumerate() {
+        let kind = if l.is_file() { "file" } else { "link" };
+        let state = match e.anchor(i).map(|a| (a.state, a.moved_to.as_deref())) {
+            Some((AnchorState::Stale, _)) => " [stale: changed since it was linked]".to_string(),
+            Some((AnchorState::Gone, _)) => " [gone: no longer exists]".to_string(),
+            Some((_, Some(m))) => format!(" [moved to {m}]"),
+            _ => String::new(),
+        };
+        println!("{kind}: {}{state}", l.to_ref());
     }
     if !e.superseded_by.is_empty() {
         println!("superseded by {}", e.superseded_by.join(", "));

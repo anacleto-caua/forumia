@@ -1,75 +1,68 @@
 ---
 name: forum
-description: The project's forum in .forum/ - tasks, decisions, questions, findings and the reasoning behind the code, linked to files at commits. Use it to look up why something is the way it is before changing or re-deciding it, to record a decision or a non-obvious finding, to ask the user something that can wait, to pick up and update tasks, and whenever a hook mentions forum posts.
+description: The project's forum in .forum/ - the project's memory: tasks, decisions, questions and findings, linked to code at commits. Use it to look up why something is the way it is before changing or re-deciding it, to record a decision or a non-obvious finding, to ask the user something that can wait, to pick up and update tasks, and whenever a hook mentions forum entries.
 ---
 
 # The project forum
 
-`.forum/posts/<id>.md` holds one post per file. Use the `forum` command for
-everything; never edit post files by hand except your own drafts.
+`.forum/posts/<id>.md` holds one entry per file: YAML front matter plus a
+markdown body. Use the `forum` command for everything; never edit entry files
+by hand.
 
-## Reading
+## Format
+
+Only `id`, `author` and `created` are always there (the tool writes them).
+Optional fields: `title`, `tags`, `status`, `on`, `to`, `files`, `links`,
+`supersedes`, `source`, and any field of your own.
+
+- **Tags** classify an entry and are free. Three are reserved: `task` (has a
+  status `todo|doing|done|blocked`, collects commits), `decision` (never
+  resolved; replaced by superseding), `question` (`open` until `resolved`).
+  `forum tags` lists those in use; reuse one before inventing a near-duplicate.
+- **Fields of your own**: `--set priority=high`. `true`/`false` are booleans,
+  numbers are numbers, `a,b` is a list. Search them as `priority:high`.
+- **Links live in the front matter**: `--file src/x.rs#L40-72` (code; pinned to
+  HEAD), `--link 7k3m9q` / `--link @a1b2c3d` (entries, commits; `forum:id` for
+  another forum). `[[ ]]` mentions in the body are copied there for you.
+- **Comments**: an entry with `on: <id>`. Progress notes, a blocked reason and
+  the user's answers are comments. Comments nest.
+- **Waiting**: an entry with `--to user` waits until the user comments on it
+  or it is `resolved`.
+- **Stale**: the cited code changed since the entry was written. **Superseded**:
+  a newer entry replaces it.
+
+## Commands
 
 ```sh
-forum search <query>          # ranked; current posts only by default
-forum search <query> -d 1     # also stale posts (their code changed); -d 2 adds superseded
-forum show <id>               # a post with its whole thread, commits, links, staleness
-forum about src/x.rs#L40      # posts linking to this code
-forum tracker                 # goal, tasks, decisions, open questions, log
-forum help-query              # the full search language
+forum search <query> [-d 0|1|2] [--json]   # forum help-query for the language
+forum show <id> [--json]                   # entry, comments, commits, link state
+forum about src/x.rs#L40                   # entries citing that code
+forum new -t "Title" --tags task,ui -b "What, and what done looks like"
+forum new -t "Keep 3 retries?" --tags question --to user --file src/pair.rs#L40-72
+forum new --tags decision -t "Use X" --supersedes <old> --link 7k3m9q --set area=sync < body.md
+forum comment <id> -b "progress, a reason, an answer"
+forum status <id> doing|done|blocked|todo  # others: open|resolved
+forum supersede <old> <new>
+forum waiting [who]                        # entries waiting on someone (default user)
+forum tags                                 # tags in use, with counts
+forum tracker                              # goal, tasks, decisions, waiting, open, log
+forum check [--fix]                        # format, links, staleness; --fix pins code links
+forum digest                               # what's new
+forum migrate                              # rewrite an old-format forum
 ```
 
-Query examples: `kind:decision tag:sync`, `file:src/pair.rs is:open`,
-`created:<14d author:human`, `-has:links kind:finding`, `"exact phrase"`.
+- An entry needs a title or a body. Bodies are markdown; pipe long ones on stdin.
+- `--excerpt "..."` records the few lines of conversation behind an entry.
+- Agents' entries are written directly; there are no drafts.
+- Never edit or delete someone else's entry: comment, or write a new one and
+  supersede the old.
 
-Results end with a line like `+3 stale (--depth 1)` when older matches are
-hidden. Search before deciding something: an old decision may already cover it.
+## Working
 
-## Writing
-
-```sh
-forum new task --title "Raise pairing retries" --tags sync --body "What and when it is done."
-forum new decision --title "Use three retries" --tags sync --body "Why..." [--supersedes <old-id>]
-forum new question|finding|note --title ... --body ...
-forum reply <id> --body "..."            # progress notes, blocked reasons, discussion
-forum reply <question-id> --answer --body "..."
-forum status <task-id> doing|done|blocked|todo   (questions/findings: open|resolved)
-forum supersede <old-id> <new-id>
-```
-
-- Bodies are markdown. Long bodies: pipe them on stdin instead of `--body`.
-- Add `--excerpt "..."` with the few lines of the conversation that led to the
-  post, so its reasoning survives after the session is gone.
-- Questions, decisions, findings and notes written by an agent are drafts
-  until the user approves them. Tasks and replies are published at once.
-- Never edit or delete someone else's post. Reply to it, or write a new post
-  and supersede the old one.
-- Tags must be in `.forum/forum.yaml` (`forum tag list`); add one with
-  `forum tag add <name>` only when no existing tag fits.
-
-## Links
-
-Write links in bodies as `[[...]]`:
-
-- `[[7k3m9q]]` another post
-- `[[src/sync.rs#L40-72]]` lines of a file; the tool pins it to the current
-  commit, so the post can later tell when that code changed
-- `[[src/sync.rs]]` a whole file
-- `[[@a1b2c3d]]` a commit
-- `[[around:7k3m9q]]` a post in another forum of the workspace
-
-Link the exact code a post is about. That is what lets the forum show the post
-to the next agent who opens that file, and flag it when the code moves on.
-
-## Tasks and commits
-
-Work on a task: set it to `doing`, and start each commit message with the
-task's id: `7k3m9q: add the parser`. The forum lists those commits under the
-task. When it is finished: `forum status <id> done`.
-
-## When to write
-
-- A decision with a reason someone could later question: `decision`.
-- How something works, a bug's real cause, a measurement: `finding`.
-- Something only the user can decide: `question` (it waits for them).
-- Not every step deserves a post. The test: would the next session want it?
+- Search before deciding something: an old decision may already cover it.
+- Task work: set it `doing`, start each commit `7k3m9q: what changed`, then
+  `forum status <id> done`.
+- Write an entry when the next session would want it: a decision with a reason
+  someone could question, a bug's real cause, a measurement. Not every step.
+- Something only the user can decide: write it with `--to user`, carry on, and
+  read their comment on it later (`forum waiting`, the session digest).

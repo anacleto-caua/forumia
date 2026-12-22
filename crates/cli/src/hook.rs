@@ -10,8 +10,9 @@
 //!   once per file per session.
 
 use anyhow::Result;
-use forum_core::index::Index;
-use forum_core::model::Kind;
+use crate::out;
+use forum_core::index::{Entry, Index};
+use forum_core::model::Status;
 use forum_core::search::{self, Options};
 use forum_core::{query, Forum};
 use serde_json::{json, Value};
@@ -60,7 +61,7 @@ fn session_start(forum: &Forum, v: &Value) -> Option<String> {
 }
 
 /// Who is about to run a `forum` command, keyed by session. `forum new` and
-/// `forum reply` read it back (see `who`).
+/// `forum comment` read it back (see `who`).
 fn pre_tool_use(forum: &Forum, v: &Value) {
     let cmd = v["tool_input"]["command"].as_str().unwrap_or("");
     if !cmd.contains("forum") {
@@ -158,11 +159,10 @@ fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
             let _ = writeln!(f, "{rel}");
         }
     }
-    let mut lines = vec![format!("forum: posts linked to {rel} (read with `forum show <id>`):")];
+    let mut lines = vec![format!("forum: entries linked to {rel} (read with `forum show <id>`):")];
     for h in &r.hits {
         let e = &index.entries[h.entry];
-        let title = e.post.title.clone().unwrap_or_else(|| format!("reply in {}", e.post.thread_id()));
-        lines.push(format!("- {} {}: {title}", e.post.id, e.post.kind));
+        lines.push(format!("- {} {}: {}", e.post.id, e.post.label(), e.post.headline()));
     }
     if r.hidden_stale > 0 {
         lines.push(format!("- +{} stale (`forum about {rel} --depth 1`)", r.hidden_stale));
@@ -186,57 +186,70 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(keep.unwrap_or(rest).to_string())
 }
 
-/// A short summary for an agent starting a session: tasks in progress, open
-/// questions, posts since the last digest, drafts waiting. At most ~10 lines.
+/// A short summary for an agent starting a session: what the user wrote
+/// since the last one, what waits on them, tasks in progress, open
+/// questions. At most ~10 lines, and nothing at all for an empty forum.
 pub fn digest(index: &Index, remember: bool) -> String {
+    if index.entries.is_empty() && index.errors.is_empty() {
+        return String::new();
+    }
     let cache = index.forum.cache_dir();
     let stamp = cache.join("last-digest");
-    let since = std::fs::read_to_string(&stamp)
+    // The cut: the last session's stamp, else the newest agent entry.
+    let cut = std::fs::read_to_string(&stamp)
         .ok()
         .and_then(|s| s.trim().parse::<i64>().ok())
-        .and_then(|t| chrono::DateTime::from_timestamp(t, 0));
-    let live: Vec<_> = index.entries.iter().filter(|e| !e.post.draft && !e.is_superseded()).collect();
-    let doing: Vec<_> = live
+        .and_then(|t| chrono::DateTime::from_timestamp(t, 0))
+        .or_else(|| index.entries.iter().filter(|e| e.post.author.is_agent()).map(|e| e.post.created).max());
+    let live: Vec<&Entry> = index.entries.iter().filter(|e| !e.is_superseded()).collect();
+    let doing: Vec<&Entry> = live
         .iter()
-        .filter(|e| e.post.kind == Kind::Task && matches!(e.post.status, Some(forum_core::Status::Doing | forum_core::Status::Blocked)))
+        .copied()
+        .filter(|e| e.post.is_task() && matches!(e.post.status, Some(Status::Doing | Status::Blocked)))
         .collect();
-    let todo = live.iter().filter(|e| e.post.kind == Kind::Task && e.post.status == Some(forum_core::Status::Todo)).count();
-    let open: Vec<_> = live
-        .iter()
-        .filter(|e| matches!(e.post.kind, Kind::Question | Kind::Finding) && e.post.status.is_some_and(|s| s.is_open()))
-        .collect();
-    let drafts = index.entries.iter().filter(|e| e.post.draft).count();
-    let new: Vec<_> = match since {
-        Some(t) => live.iter().filter(|e| e.post.created > t).collect(),
+    let todo = live.iter().filter(|e| e.post.is_task() && e.post.status == Some(Status::Todo)).count();
+    let open: Vec<&Entry> = live.iter().copied().filter(|e| e.post.is_question() && e.post.is_open()).collect();
+    let waiting: Vec<&Entry> = live.iter().copied().filter(|e| out::waits_on(e, "user")).collect();
+    let mut new: Vec<&Entry> = match cut {
+        Some(t) => index.entries.iter().filter(|e| !e.post.author.is_agent() && e.post.created > t).collect(),
         None => Vec::new(),
     };
-    let title = |e: &forum_core::Entry| e.post.title.clone().unwrap_or_else(|| format!("reply in {}", e.post.thread_id()));
+    new.sort_by_key(|e| std::cmp::Reverse(e.post.created));
     let mut out = format!(
-        "forum `{}` (.forum/): {} posts; {} tasks in progress, {todo} to do, {} open questions/findings, {drafts} drafts awaiting review.\n",
+        "forum `{}` (.forum/): {} entries; {} tasks in progress, {todo} to do, {} open questions, {} waiting on the user.\n",
         index.name(),
         index.entries.len(),
         doing.len(),
-        open.len()
+        open.len(),
+        waiting.len()
     );
-    let list = |items: &[&&forum_core::Entry]| {
-        let mut s: Vec<String> = items.iter().take(4).map(|e| format!("{} {}", e.post.id, title(e))).collect();
-        if items.len() > 4 {
-            s.push(format!("+{} more", items.len() - 4));
+    if !new.is_empty() {
+        out.push_str(&format!("New from the user since the last session ({}):\n", new.len()));
+        for e in new.iter().take(3) {
+            match &e.post.on {
+                Some(on) => out.push_str(&format!("- {} on {on}: {}\n", e.post.id, e.post.headline())),
+                None => out.push_str(&format!("- {} {}: {}\n", e.post.id, e.post.label(), e.post.headline())),
+            }
+        }
+    }
+    let list = |items: &[&Entry], n: usize| {
+        let mut s: Vec<String> = items.iter().take(n).map(|e| format!("{} {}", e.post.id, e.post.headline())).collect();
+        if items.len() > n {
+            s.push(format!("+{} more", items.len() - n));
         }
         s.join("; ")
     };
+    if !waiting.is_empty() {
+        out.push_str(&format!("Waiting on the user: {} ({})\n", waiting.len(), list(&waiting, 3)));
+    }
     if !doing.is_empty() {
-        out.push_str(&format!("In progress: {}\n", list(&doing)));
+        out.push_str(&format!("In progress: {}\n", list(&doing, 4)));
     }
     if !open.is_empty() {
-        out.push_str(&format!("Open: {}\n", list(&open)));
-    }
-    if !new.is_empty() {
-        let n: Vec<&&forum_core::Entry> = new.to_vec();
-        out.push_str(&format!("New since last session: {}\n", list(&n)));
+        out.push_str(&format!("Open questions: {}\n", open.len()));
     }
     if !index.errors.is_empty() {
-        out.push_str(&format!("{} post files fail to parse; run `forum check`.\n", index.errors.len()));
+        out.push_str(&format!("{} entry files fail to parse; run `forum check`.\n", index.errors.len()));
     }
     out.push_str("Before deciding something, `forum search <words>`; the forum skill has the format and commands.\n");
     if remember {
