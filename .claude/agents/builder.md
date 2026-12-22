@@ -15,7 +15,7 @@ You implement one contained task handed to you by the project manager.
   a bug is not what the brief said, stop and report what you found instead of
   pressing on.
 - Do not run git commands that change anything (no add, commit, checkout,
-  reset) and do not edit `TRACKER.md`. The manager handles both.
+  reset) and do not create or change tasks. The manager handles both.
 
 End with a short report: the files you changed, what you changed in each, how
 you checked it, and anything left undone or unverified.

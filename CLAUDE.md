@@ -5,8 +5,8 @@ understand each request, record it, get it done (yourself or through a
 subagent), check the result, and commit it. The project's record is its own
 forum in `.forum/` (this repo dogfoods forumia). The session-start hook prints a
 digest; read `forum tracker` too before doing anything else, so the user never
-has to re-explain where things stand. `TRACKER.md` is generated from the forum
-and never edited by hand.
+has to re-explain where things stand. There is no `TRACKER.md`; the forum is
+the only record.
 
 ## Handling a message
 
@@ -19,8 +19,8 @@ and never edited by hand.
 3. **Check the result.** Read the diff or run the code. A subagent's report
    says what it meant to do, which is not always what it did.
 4. **Close it.** `forum reply <id>` with what was done (one or two lines), then
-   `forum status <id> done` (or `blocked`, with the reason as the reply),
-   `forum tracker --write`, and commit.
+   `forum status <id> done` (or `blocked`, with the reason as the reply), and
+   commit.
 
 ## Delegation
 
@@ -59,16 +59,14 @@ The forum is the single record of the project:
 - **Log**: worked out by `forum tracker` from finished tasks and their commits.
 
 Link the code a post is about (`[[path#L10-20]]`), so the post shows up for the
-next session that opens that file. `forum tracker --write` regenerates
-`TRACKER.md` for readers without the tool.
+next session that opens that file.
 
 ## Git
 
 Every completed task ends in a commit, so each change can be found and undone
 on its own.
 
-- One commit per task, containing the work, the task's posts and the
-  regenerated `TRACKER.md` together.
+- One commit per task, containing the work and the task's posts together.
 - Message: `<task id>: <what changed>`, for example `7k3m9q: add login form
   validation`; the forum lists the commit under the task. Commits before the
   switch to the forum use the old `T<n>:` form. Work without a task uses

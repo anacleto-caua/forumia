@@ -13,7 +13,7 @@ manager.
   report that instead of guessing; the manager would rather answer a question
   than undo a wrong change.
 - Do not run git commands that change anything (no add, commit, checkout,
-  reset) and do not edit `TRACKER.md`. The manager handles both.
+  reset) and do not create or change tasks. The manager handles both.
 
 End with a short report: the files you changed, what you changed in each, and
 anything you could not do or did not verify.
