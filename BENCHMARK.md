@@ -1,6 +1,7 @@
 # forumia: benchmark plan
 
-Status: plan, nothing built yet (task cr6bs1).
+Status: plan, nothing built yet (task cr6bs1). The user's answers on budget,
+harness and repos are folded in (section 6).
 
 The question the benchmark answers: **does Claude do project work better with
 forumia than without it, and at what cost?** "Better" means it fixes more
@@ -117,11 +118,9 @@ looks wrong but is deliberate, a past attempt that was reverted) or
 **control** (a local fix). Report the two groups apart. forumia should win on
 the first and cost little on the second.
 
-**Repos.** Public repos with commits after the model's training cutoff,
-picked from SWE-rebench V2. For a first pilot, this workspace's own projects
-are contamination-free but small (`sea_guy` 42 commits, `le_reader` 25,
-`around` 12) and would need tests written for the chosen fixes. forumia itself
-is a third option: its forum was written by real sessions, not a historian.
+**Repos.** Tasks come from the SWE tooling (decided): SWE-rebench V2 tasks,
+with their containers and fail-to-pass tests, from repos whose fixes are newer
+than the model's training cutoff. Not this workspace's own projects.
 
 ### B. Fork and fix: new fixes on a fork
 
@@ -187,16 +186,30 @@ disagreement rate gives the real number.
   binary from the release, and runs `forum install claude`.
 - **Headless agent:** `claude -p` with JSON output, a turn limit and a time
   limit, so every attempt leaves a full transcript with token counts.
-- **Where it lives:** a `bench/` folder in this repo for task definitions,
-  arm setups and the report script; results and transcripts stay out of git.
-- **Model:** Sonnet for the bulk of runs (cheaper), Opus on a subset to see
-  whether the effect holds for the stronger model.
+- **Where it lives:** off to the side in `bench/`, using Harbor's and the
+  SWE tooling's own Python as they come (decided). It is not part of the cargo
+  workspace or the product, and the Rust-only rule doesn't apply to it.
+  Results and transcripts stay out of git.
+- **Paying for it:** the user's Claude subscription, not a paid API key
+  (decided). `claude setup-token` makes a long-lived token for headless runs,
+  passed into the container as `CLAUDE_CODE_OAUTH_TOKEN`; attempts count
+  against the subscription's usage limits, so runs are spread out and small.
+  Whether Harbor's Claude Code agent passes that token through is checked
+  first, before any task runs.
+- **Model:** Haiku to debug the pipeline, Sonnet for real runs. Opus only if
+  a result is worth confirming on the stronger model.
 
 ## 7. Order of work
 
-1. **Pilot.** 5 to 10 replay tasks from one repo, `none` and `forumia`, 3 runs
-   each. Goal: the pipeline works end to end, the leak check works, cost per
-   attempt is known, and transcripts show the agent actually uses the forum.
+1. **Pilot.** The budget is tight, so the pilot is small and spent in steps,
+   stopping after each to look:
+   - one task, `none` arm, Haiku, one run: the pipeline works and the
+     subscription token is accepted;
+   - the historian pass on that task's repo up to its cut point, and the leak
+     check;
+   - 5 tasks from one repo, `none` and `forumia`, Sonnet, 2 runs each (20
+     attempts): usage per attempt is known, and transcripts show whether the
+     agent actually uses the forum.
 2. **Replay, full.** About 40 tasks across 3 to 5 repos, all three arms, 5
    runs. This is the headline result.
 3. **Fork sequence (B).** One fork, 10 to 15 dependent fixes.
