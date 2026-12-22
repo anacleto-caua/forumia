@@ -84,8 +84,10 @@ on its own.
 The design is in [DESIGN.md](DESIGN.md); read it before changing the format,
 the CLI or the hooks. Rules the user set:
 
-- **The format is small and strict.** No field, kind or link type is added
-  without a decision post and an update to `DESIGN.md`.
+- **The format is small; entries are free.** Entries may carry any fields and
+  tags of their own, in any order. A field, kind or link type that the *tool*
+  gives meaning to is not added without a decision entry and an update to
+  `DESIGN.md`.
 - **Fast and easy on both sides.** The speed budgets in DESIGN.md §7 are
   requirements: a change that breaks one is not done (`cargo run --release -p
   forum-core --example bench`).
