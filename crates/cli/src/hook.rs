@@ -232,7 +232,7 @@ pub fn digest(index: &Index, remember: bool) -> String {
         out.push_str(&format!("Open: {}\n", list(&open)));
     }
     if !new.is_empty() {
-        let n: Vec<&&forum_core::Entry> = new.iter().copied().collect();
+        let n: Vec<&&forum_core::Entry> = new.to_vec();
         out.push_str(&format!("New since last session: {}\n", list(&n)));
     }
     if !index.errors.is_empty() {

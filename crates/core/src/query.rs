@@ -169,7 +169,14 @@ pub fn parse_at(input: &str, now: DateTime<Utc>) -> Result<Query> {
             continue;
         }
         let Some((key, value)) = text.split_once(':').filter(|(k, _)| KEYS.contains(k)) else {
-            q.words.push(Term { negated, value: text.to_lowercase() });
+            // Split words the way post text is split, so `quick-open` finds
+            // "quick open" and `PairTimeout` finds the identifier.
+            let before = q.words.len();
+            crate::text::each_token(&text, |t| {
+                if !q.words.iter().skip(before).any(|w| w.value == t) {
+                    q.words.push(Term { negated, value: t.to_string() });
+                }
+            });
             continue;
         };
         if value.is_empty() {
@@ -416,8 +423,9 @@ mod tests {
 
     #[test]
     fn unknown_keys_are_words() {
-        let q = parse_at("http://x foo:bar", now()).unwrap();
-        assert_eq!(q.words.len(), 2);
+        let q = parse_at("foo:bar quick-open", now()).unwrap();
+        let words: Vec<&str> = q.words.iter().map(|w| w.value.as_str()).collect();
+        assert_eq!(words, vec!["foo", "bar", "quick", "open"]);
         assert!(q.filters.is_empty());
     }
 

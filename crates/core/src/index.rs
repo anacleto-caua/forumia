@@ -140,6 +140,9 @@ fn stamp_key(t: SystemTime) -> (u64, u32) {
     (d.as_secs(), d.subsec_nanos())
 }
 
+/// (blob at the pinned commit, blob at HEAD, linked lines).
+type DiffKey = (ObjectId, ObjectId, Option<(u32, u32)>);
+
 /// Lookups made while refreshing, so each commit, path and blob is read once.
 struct GitCache<'g> {
     git: &'g Git,
@@ -148,7 +151,7 @@ struct GitCache<'g> {
     old_blobs: HashMap<(ObjectId, String), Option<ObjectId>>,
     head_blobs: HashMap<String, Option<ObjectId>>,
     texts: HashMap<ObjectId, Option<Rc<String>>>,
-    diffs: HashMap<(ObjectId, ObjectId, Option<(u32, u32)>), AnchorState>,
+    diffs: HashMap<DiffKey, AnchorState>,
 }
 
 impl<'g> GitCache<'g> {

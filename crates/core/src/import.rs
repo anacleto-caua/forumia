@@ -34,7 +34,7 @@ fn sections(text: &str) -> Vec<(String, Vec<&str>)> {
     out
 }
 
-fn table_rows<'a>(lines: &[&'a str]) -> Vec<Vec<String>> {
+fn table_rows(lines: &[&str]) -> Vec<Vec<String>> {
     let mut rows = Vec::new();
     for l in lines.iter().map(|l| l.trim()).filter(|l| l.starts_with('|')) {
         // Split on pipes not escaped with a backslash.
