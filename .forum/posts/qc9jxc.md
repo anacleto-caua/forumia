@@ -4,7 +4,7 @@ kind: task
 title: GitHub releases for the forum CLI (Windows, Linux, macOS) so the forumia skill can download it
 tags:
 - cli
-status: doing
+status: done
 author:
   kind: agent
   tool: claude-code
