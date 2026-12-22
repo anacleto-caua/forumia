@@ -4,7 +4,6 @@ kind: decision
 title: Review queue is drafts only; verifying an agent post is optional and never a backlog
 tags:
 - app
-draft: true
 author:
   kind: agent
   tool: claude-code
