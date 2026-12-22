@@ -70,3 +70,18 @@ on its own.
   happens only when the user asks.
 - Leave nothing uncommitted at the end of a turn. Work that is unfinished is
   committed as `T<id> (wip): ...` with the task left at `doing`.
+
+# forumia
+
+The design is in [DESIGN.md](DESIGN.md); read it before changing the format,
+the CLI or the hooks. Rules the user set:
+
+- **The format is small and strict.** No field, kind or link type is added
+  without a Decisions row in `TRACKER.md` and an update to `DESIGN.md`.
+- **Fast and easy on both sides.** The speed budgets in DESIGN.md §5 are
+  requirements: a change that breaks one is not done.
+- **The UI is the user's main tool.** It has to look good and be quick to
+  drive from the keyboard.
+- **Claude integration stays tight and cheap.** Nothing loads into context
+  unless it is relevant; hooks print nothing when there is nothing to say.
+- **The goal is better project handling.** Judge features by that.
