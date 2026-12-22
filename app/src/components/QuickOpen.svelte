@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api, type Summary } from "../lib/api";
-  import { app, openThread } from "../lib/state.svelte";
+  import { api, labelClass, type Summary } from "../lib/api";
+  import { app, openEntry } from "../lib/state.svelte";
 
   let q = $state("");
   let hits = $state<Summary[]>([]);
@@ -23,7 +23,7 @@
   function choose(h: Summary | undefined) {
     if (!h) return;
     app.quickOpen = false;
-    void openThread(h.forum, h.id);
+    void openEntry(h.forum, h.id);
   }
 
   function onKey(e: KeyboardEvent) {
@@ -40,13 +40,13 @@
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div class="veil" onclick={() => (app.quickOpen = false)}>
   <div class="box" onclick={(e) => e.stopPropagation()}>
-    <input {@attach focus} bind:value={q} placeholder="Jump to a thread by title or id…" onkeydown={onKey} spellcheck="false" />
+    <input {@attach focus} bind:value={q} placeholder="Jump to an entry by title or id…" onkeydown={onKey} spellcheck="false" />
     <ul>
       {#each hits as h, i (h.forum + h.id)}
         <li>
           <button class={["ghost", { on: i === sel }]} onmouseenter={() => (sel = i)} onclick={() => choose(h)}>
-            <span class="kind {h.kind}">{h.kind}</span>
-            <span class="t">{h.title}</span>
+            <span class="kind {labelClass(h.label)}">{h.label}</span>
+            <span class="t">{h.headline}</span>
             {#if h.status}<span class="status {h.status}">{h.status}</span>{/if}
             <span class="mono muted">{h.id}</span>
           </button>

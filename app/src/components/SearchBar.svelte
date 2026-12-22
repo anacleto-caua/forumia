@@ -1,31 +1,31 @@
 <script lang="ts">
-  import { api } from "../lib/api";
-  import { app, runSearch, setQuery, openThread, toast } from "../lib/state.svelte";
+  import { api, sortTags } from "../lib/api";
+  import { app, runSearch, setQuery, openEntry, toast } from "../lib/state.svelte";
   import { addSaved } from "../lib/saved.svelte";
 
   const KEYS: [string, string][] = [
-    ["kind:", "task question decision finding note answer reply"],
-    ["tag:", "a tag of the thread"],
+    ["tag:", "a tag (task, decision, question or your own)"],
     ["status:", "todo doing done blocked open resolved"],
-    ["is:", "open stale gone superseded draft verified root reply"],
-    ["has:", "links file commit answer commits"],
-    ["file:", "posts linking to a file (#L50 for a line, globs)"],
+    ["to:", "entries addressed to someone: user, a name"],
+    ["on:", "comments on an entry id"],
+    ["is:", "waiting open stale gone superseded root comment"],
+    ["has:", "comments links file commit commits, or a field name"],
+    ["file:", "entries citing a file (#L50 for a line, globs)"],
     ["created:", "2026-11, a..b, >date, <30d"],
-    ["active:", "threads with a post in a period: <7d"],
+    ["active:", "entries with a comment in a period: <7d"],
     ["author:", "agent, human, or a name"],
     ["model:", "part of an agent's model"],
-    ["commit:", "posts linking to a commit, and its task"],
-    ["links:", "posts linking to an id"],
-    ["linked:", "posts an id links to"],
-    ["thread:", "posts in a thread"],
+    ["commit:", "entries linking to a commit, and its task"],
+    ["links:", "entries linking to an id"],
+    ["linked:", "entries an id links to"],
     ["forum:", "one forum"],
     ["sort:", "relevance new old active"],
   ];
   const VALUES: Record<string, string[]> = {
-    kind: ["task", "question", "decision", "finding", "note", "answer", "reply"],
     status: ["todo", "doing", "done", "blocked", "open", "resolved"],
-    is: ["open", "stale", "gone", "superseded", "draft", "verified", "root", "reply"],
-    has: ["links", "file", "commit", "answer", "commits"],
+    to: ["user"],
+    is: ["waiting", "open", "stale", "gone", "superseded", "root", "comment"],
+    has: ["comments", "links", "file", "commit", "commits"],
     sort: ["relevance", "new", "old", "active"],
     author: ["agent", "human"],
     created: ["<1d", "<7d", "<30d", ">30d"],
@@ -37,6 +37,7 @@
   let open = $state(false);
   let pick = $state(0);
   let fileSugs = $state<string[]>([]);
+  let valueSugs = $state<string[]>([]);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   $effect(() => {
@@ -66,19 +67,41 @@
     if (!t) return [];
     const colon = t.indexOf(":");
     if (colon < 0) {
-      return KEYS.filter(([k]) => k.startsWith(t.toLowerCase()) && k !== t).map(([k, h]) => ({ text: k, hint: h }));
+      const low = t.toLowerCase();
+      const keys = KEYS.filter(([k]) => k.startsWith(low) && k !== t).map(([k, h]) => ({ text: k, hint: h }));
+      // The repo's own fields filter as `name:value`.
+      const own = fieldNames()
+        .filter((n) => n.startsWith(low) && !KEYS.some(([k]) => k === n + ":"))
+        .map((n) => ({ text: n + ":", hint: "a field of your own" }));
+      return [...keys, ...own];
     }
     const key = t.slice(0, colon);
     const val = t.slice(colon + 1).split(",").pop() ?? "";
     let pool: string[] = [];
-    if (key === "tag") pool = [...new Set(app.forums.flatMap((f) => f.tags))];
+    if (key === "tag") pool = sortTags([...new Set(app.forums.flatMap((f) => f.tags))]);
+    else if (key === "on" || key === "to") pool = key === "to" ? ["user"] : [];
+    else if (key === "has") pool = [...(VALUES.has ?? []), ...fieldNames()];
+    else if (fieldNames().includes(key)) pool = valueSugs;
     else if (key === "forum") pool = app.forums.map((f) => f.name);
     else if (key === "file") pool = fileSugs;
     else pool = VALUES[key] ?? [];
+    if (key === "to") pool = [...new Set(["user", ...pool])];
     return pool
       .filter((v) => v.toLowerCase().includes(val.toLowerCase()) && v !== val)
       .slice(0, 12)
       .map((v) => ({ text: v, hint: "" }));
+  });
+
+  function fieldNames(): string[] {
+    return [...new Set(app.forums.flatMap((f) => f.fields))].sort();
+  }
+
+  // Values in use for the field being typed (`priority:`).
+  $effect(() => {
+    const [, , tok] = current();
+    const m = /^-?([a-z][a-z0-9_-]*):(?:.*,)?(.*)$/.exec(tok);
+    if (!m || !app.current || !fieldNames().includes(m[1])) return;
+    void api.complete(app.current, "value", `${m[1]}:${m[2]}`).then((c) => (valueSugs = c.map((x) => x.insert)));
   });
 
   $effect(() => {
@@ -124,7 +147,7 @@
     } else if (e.key === "Enter") {
       if (sugs.length && open && pick > 0) return accept(sugs[pick].text);
       const h = app.results?.hits[app.sel];
-      if (h) void openThread(h.forum, h.id);
+      if (h) void openEntry(h.forum, h.id);
     }
   }
 
@@ -154,7 +177,7 @@
         id="search-input"
         bind:this={input}
         value={app.query}
-        placeholder="Search: words, tag:sync kind:decision, file:src/x.rs, created:<30d …   (Tab completes)"
+        placeholder="Search: words, tag:sync tag:decision, file:src/x.rs, created:<30d …   (Tab completes)"
         spellcheck="false"
         autocomplete="off"
         oninput={(e) => {

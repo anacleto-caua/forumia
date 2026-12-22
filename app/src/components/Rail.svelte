@@ -1,19 +1,19 @@
 <script lang="ts">
   import { open } from "@tauri-apps/plugin-dialog";
-  import { api } from "../lib/api";
+  import { api, sortTags } from "../lib/api";
   import { app, go, setQuery, toggleTerm, fail, toast, refreshForums } from "../lib/state.svelte";
   import { saved, removeSaved } from "../lib/saved.svelte";
 
-  /** Drafts waiting for approval: the review queue. */
-  const waiting = $derived(app.forums.reduce((n, f) => n + f.drafts, 0));
-  const tags = $derived([...new Set(app.forums.flatMap((f) => f.tags))].sort());
+  /** Entries addressed to the user and not yet answered. */
+  const waiting = $derived(app.forums.reduce((n, f) => n + f.waiting, 0));
+  const tags = $derived(sortTags([...new Set(app.forums.flatMap((f) => f.tags))]));
 
   const nav = [
     { view: "search", label: "Search", key: "/" },
     { view: "board", label: "Board", key: "b" },
     { view: "graph", label: "Graph", key: "g" },
     { view: "tracker", label: "Tracker", key: "t" },
-    { view: "review", label: "Review", key: "R" },
+    { view: "waiting", label: "Waiting on you", key: "w" },
   ] as const;
 
   async function removeForum(name: string) {
@@ -52,14 +52,14 @@
 
   <div class="group">
     {#each nav as n}
-      <button class={["item", { on: app.view === n.view || (n.view === "search" && app.view === "thread") }]} onclick={() => go(n.view)}>
+      <button class={["item", { on: app.view === n.view || (n.view === "search" && app.view === "entry") }]} onclick={() => go(n.view)}>
         <span>{n.label}</span>
-        {#if n.view === "review" && waiting > 0}<span class="count" title="{waiting} drafts waiting for approval">{waiting}</span>{/if}
+        {#if n.view === "waiting" && waiting > 0}<span class="count" title="{waiting} waiting on you">{waiting}</span>{/if}
         <kbd>{n.key}</kbd>
       </button>
     {/each}
     <button class="item new" onclick={() => { app.compose = null; go("compose"); }}>
-      <span>New post</span><kbd>n</kbd>
+      <span>New entry</span><kbd>n</kbd>
     </button>
   </div>
 

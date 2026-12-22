@@ -1,5 +1,5 @@
 /* Tokyo Night Storm, the palette from firefox-homepage and the terminal.
-   Colour carries meaning (kind, status, stale), not decoration. */
+   Colour carries meaning (label, status, stale, waiting), not decoration. */
 :root {
   --bg-deep: #16161e;
   --bg-dark: #1f2335;
@@ -23,10 +23,8 @@
   --k-task: var(--blue);
   --k-question: var(--yellow);
   --k-decision: var(--magenta);
-  --k-finding: var(--teal);
-  --k-note: var(--fg-dim);
-  --k-answer: var(--green);
-  --k-reply: var(--muted);
+  --k-comment: var(--muted);
+  --k-other: var(--fg-dim);
 
   --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
   --sans: "Inter", "Segoe UI", system-ui, sans-serif;
@@ -128,7 +126,7 @@ textarea {
   color: var(--fg-dim);
 }
 
-/* kind badges */
+/* label badges: reserved tags, comment, any other tag */
 .kind {
   display: inline-block;
   font: 600 11px/18px var(--mono);
@@ -141,10 +139,8 @@ textarea {
 .kind.task { color: var(--k-task); }
 .kind.question { color: var(--k-question); }
 .kind.decision { color: var(--k-decision); }
-.kind.finding { color: var(--k-finding); }
-.kind.note { color: var(--k-note); }
-.kind.answer { color: var(--k-answer); }
-.kind.reply { color: var(--k-reply); }
+.kind.comment { color: var(--k-comment); }
+.kind.other { color: var(--k-other); }
 
 .status {
   font: 11px/18px var(--mono);
@@ -170,8 +166,7 @@ textarea {
 .flag.stale { color: var(--orange); background: #ff9e6418; }
 .flag.gone { color: var(--red); background: #f7768e18; }
 .flag.superseded { color: var(--muted); background: #565f8930; text-decoration: line-through; }
-.flag.draft { color: var(--yellow); background: #e0af6818; }
-.flag.verified { color: var(--green); background: #9ece6a18; }
+.flag.waiting { color: var(--yellow); background: #e0af6818; }
 .flag.agent { color: var(--cyan); background: #7dcfff14; }
 
 .tag {

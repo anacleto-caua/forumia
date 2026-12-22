@@ -1,23 +1,36 @@
 // Typed wrappers over the Tauri commands in src-tauri/src/lib.rs.
 import { invoke } from "@tauri-apps/api/core";
 
-export type Kind = "task" | "question" | "decision" | "finding" | "note" | "answer" | "reply";
 export type Status = "todo" | "doing" | "done" | "blocked" | "open" | "resolved";
 
-export const ROOT_KINDS: Kind[] = ["task", "question", "decision", "finding", "note"];
-export const STATUSES: Record<string, Status[]> = {
-  task: ["todo", "doing", "done", "blocked"],
-  question: ["open", "resolved"],
-  finding: ["open", "resolved"],
-};
+/** Tags the tool gives meaning to; they come first in lists. */
+export const RESERVED = ["task", "decision", "question"] as const;
+
+/** CSS class for a label: the reserved words and `comment` have a colour, the rest share one. */
+export function labelClass(label: string): string {
+  return label === "comment" || (RESERVED as readonly string[]).includes(label) ? label : "other";
+}
+
+/** Tags with the reserved ones first, then alphabetical. */
+export function sortTags(tags: string[]): string[] {
+  const rank = (t: string) => {
+    const i = (RESERVED as readonly string[]).indexOf(t);
+    return i < 0 ? RESERVED.length : i;
+  };
+  return [...tags].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+}
 
 export interface ForumInfo {
   name: string;
   root: string;
   goal: string;
+  /** Tags in use. */
   tags: string[];
+  /** Names of the repo's own fields in use. */
+  fields: string[];
   posts: number;
-  drafts: number;
+  /** Entries waiting on the user. */
+  waiting: number;
   errors: [string, string][];
   has_git: boolean;
 }
@@ -25,23 +38,26 @@ export interface ForumInfo {
 export interface Summary {
   forum: string;
   id: string;
-  kind: Kind;
-  title: string;
-  is_root: boolean;
-  thread: string;
-  thread_title: string;
+  /** comment, task, decision, question, another tag, or entry */
+  label: string;
+  headline: string;
+  is_comment: boolean;
+  on: string | null;
+  /** The entry at the top of the chain a comment is in. */
+  root: string;
+  root_headline: string;
+  to: string | null;
+  waiting: boolean;
   status: Status | null;
   tags: string[];
   /** 0 current, 1 stale, 2 superseded */
   level: number;
   gone: boolean;
-  draft: boolean;
-  verified: boolean;
   agent: boolean;
   author: string;
   created: string;
   last_active: string;
-  replies: number;
+  comments: number;
   commits: number;
   score: number;
 }
@@ -61,6 +77,7 @@ export interface CommitInfo {
 }
 
 export interface AnchorOut {
+  forum: string;
   path: string;
   lines: [number, number] | null;
   sha: string;
@@ -68,28 +85,39 @@ export interface AnchorOut {
   moved_to: string | null;
 }
 
-export interface PostOut extends Summary {
+export interface LinkOut {
+  kind: "post" | "commit";
+  forum: string;
+  id: string;
+  text: string;
+  level: number;
+  missing: boolean;
+}
+
+/** An entry, with its comments under it in `children`. */
+export interface EntryOut extends Summary {
+  title: string | null;
+  statuses: Status[];
   html: string;
   body: string;
   author_kind: "human" | "agent";
-  author_name: string | null;
   model: string | null;
   role: string | null;
   session: string | null;
-  verified_by: string | null;
-  reply_to: string | null;
-  accepted: string | null;
+  fields: [string, string][];
+  files: AnchorOut[];
+  links: LinkOut[];
   supersedes: Summary[];
   superseded_by: Summary[];
-  linked_from: Summary[];
-  anchors: AnchorOut[];
+  incoming: Summary[];
   commit_list: CommitInfo[];
   excerpt: string | null;
+  children: EntryOut[];
 }
 
-export interface ThreadOut {
-  root: PostOut;
-  replies: PostOut[];
+export interface EntryPage {
+  entry: EntryOut;
+  /** The id asked for: the entry itself, or a comment inside it. */
   focus: string;
 }
 
@@ -119,11 +147,13 @@ export interface GraphNode {
   forum: string;
   id: string;
   title: string;
-  kind: Kind;
+  /** The label: a reserved tag, another tag, or entry. */
+  kind: string;
   status: Status | null;
   tags: string[];
   level: number;
-  replies: number;
+  comments: number;
+  waiting: boolean;
   created: string;
 }
 
@@ -151,14 +181,12 @@ export interface WriteOut {
 
 export type Change =
   | { type: "status"; status: Status }
-  | { type: "approve" }
-  | { type: "verify" }
-  | { type: "unverify" }
-  | { type: "accept"; answer: string }
   | { type: "supersedes"; old: string }
   | { type: "body"; body: string }
   | { type: "title"; title: string }
-  | { type: "tags"; tags: string[] };
+  | { type: "tags"; tags: string[] }
+  | { type: "to"; to: string | null }
+  | { type: "fields"; fields: [string, string][] };
 
 export const api = {
   workspace: () => invoke<ForumInfo[]>("workspace"),
@@ -166,25 +194,34 @@ export const api = {
   workspaceRemove: (name: string) => invoke<ForumInfo[]>("workspace_remove", { name }),
   search: (query: string, depth?: number, limit?: number) => invoke<SearchOut>("search", { query, depth, limit }),
   quickOpen: (pattern: string, limit?: number) => invoke<Summary[]>("quick_open", { pattern, limit }),
-  thread: (forum: string, id: string) => invoke<ThreadOut>("thread", { forum, id }),
+  entry: (forum: string, id: string) => invoke<EntryPage>("entry", { forum, id }),
+  waiting: (who?: string) => invoke<Summary[]>("waiting", { who: who ?? null }),
   fileView: (forum: string, path: string, sha?: string) => invoke<FileOut>("file_view", { forum, path, sha }),
   commitView: (forum: string, sha: string) => invoke<CommitOut>("commit_view", { forum, sha }),
   graph: () => invoke<Graph>("graph"),
   tracker: (forum: string) => invoke<string>("tracker", { forum }),
-  complete: (forum: string, what: "post" | "file" | "commit", prefix: string) =>
+  complete: (forum: string, what: "post" | "file" | "commit" | "tag" | "field" | "value", prefix: string) =>
     invoke<Completion[]>("complete", { forum, what, prefix }),
   createPost: (p: {
     forum: string;
-    kind: Kind;
-    title: string;
+    title?: string;
     tags: string[];
+    to?: string;
+    fields?: [string, string][];
     body: string;
     supersedes?: string[];
     status?: Status;
-  }) => invoke<WriteOut>("create_post", { ...p, supersedes: p.supersedes ?? [], status: p.status ?? null }),
-  reply: (forum: string, id: string, body: string, answer: boolean) =>
-    invoke<WriteOut>("reply", { forum, id, body, answer }),
+  }) =>
+    invoke<WriteOut>("create_post", {
+      forum: p.forum,
+      title: p.title || null,
+      tags: p.tags,
+      to: p.to || null,
+      fields: p.fields ?? [],
+      body: p.body,
+      supersedes: p.supersedes ?? [],
+      status: p.status ?? null,
+    }),
+  comment: (forum: string, on: string, body: string) => invoke<WriteOut>("comment", { forum, on, body }),
   update: (forum: string, id: string, change: Change) => invoke<void>("update_post", { forum, id, change }),
-  discard: (forum: string, id: string) => invoke<void>("discard", { forum, id }),
-  tagAdd: (forum: string, tag: string) => invoke<string[]>("tag_add", { forum, tag }),
 };

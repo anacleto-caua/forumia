@@ -1,7 +1,8 @@
 # forumia: design
 
-Status: remodel in progress (task 3e82v0, decision c369mk). This document
-describes the target; the code still implements the forum it replaces.
+Status: built. The memory remodel (task 3e82v0, decision c369mk) landed in
+gs7eqc, k2khtr, 0t1bm6, 3942sz and 8yevxh; forumia records itself in its own
+`.forum/`.
 
 ## 1. What it is
 

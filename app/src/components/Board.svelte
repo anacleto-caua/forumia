@@ -1,6 +1,6 @@
 <script lang="ts">
-  import { api, type Status, type Summary } from "../lib/api";
-  import { app, openThread, refresh, fail, relTime } from "../lib/state.svelte";
+  import { api, sortTags, type Status, type Summary } from "../lib/api";
+  import { app, openEntry, refresh, fail, relTime } from "../lib/state.svelte";
 
   const COLS: Status[] = ["todo", "doing", "blocked", "done"];
   const DONE_LIMIT = 30;
@@ -16,11 +16,11 @@
 
   const many = $derived(app.forums.length > 1);
   const tagOptions = $derived(
-    [...new Set(app.forums.filter((f) => !forumF || f.name === forumF).flatMap((f) => f.tags))].sort(),
+    sortTags([...new Set(app.forums.filter((f) => !forumF || f.name === forumF).flatMap((f) => f.tags))]).filter((t) => t !== "task"),
   );
 
   const query = $derived(
-    ["kind:task", "sort:active", forumF && `forum:${forumF}`, tagF && `tag:${tagF}`].filter(Boolean).join(" "),
+    ["tag:task", "sort:active", forumF && `forum:${forumF}`, tagF && `tag:${tagF}`].filter(Boolean).join(" "),
   );
 
   $effect(() => {
@@ -108,19 +108,20 @@
                 e.dataTransfer?.setData("text/plain", `${c.forum}:${c.id}`);
               }}
               ondragend={() => ((dragging = null), (over = null))}
-              onclick={() => openThread(c.forum, c.id)}
+              onclick={() => openEntry(c.forum, c.id)}
             >
-              <span class="title">{c.title}</span>
+              <span class="title">{c.headline}</span>
               <span class="meta">
                 <span class="mono muted">{c.forum}:{c.id}</span>
                 {#if c.level === 1}<span class="flag stale">stale</span>{/if}
                 {#if c.commits}<span class="muted mono" title="commits">⎇ {c.commits}</span>{/if}
-                {#if c.replies}<span class="muted mono" title="replies">↩ {c.replies}</span>{/if}
+                {#if c.waiting}<span class="flag waiting">waiting</span>{/if}
+                {#if c.comments}<span class="muted mono" title="comments">↩ {c.comments}</span>{/if}
                 <span class="muted mono">{relTime(c.last_active)}</span>
               </span>
               {#if c.tags.length}
                 <span class="meta">
-                  {#each c.tags as t (t)}<span class="tag">#{t}</span>{/each}
+                  {#each c.tags.filter((t) => t !== "task") as t (t)}<span class="tag">#{t}</span>{/each}
                 </span>
               {/if}
             </button>

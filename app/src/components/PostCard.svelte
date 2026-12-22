@@ -1,14 +1,15 @@
 <script lang="ts">
-  import { api, type PostOut } from "../lib/api";
-  import { app, openThread, refresh, fail, relTime } from "../lib/state.svelte";
+  import PostCard from "./PostCard.svelte";
+  import { labelClass, type EntryOut } from "../lib/api";
+  import { app, openEntry, toggleTerm, relTime } from "../lib/state.svelte";
 
   let {
     p,
     isRoot = false,
-    accepted = null,
-    rootKind,
-    focused = false,
-  }: { p: PostOut; isRoot?: boolean; accepted?: string | null; rootKind: string; focused?: boolean } = $props();
+    depth = 0,
+    focus = "",
+    onreply,
+  }: { p: EntryOut; isRoot?: boolean; depth?: number; focus?: string; onreply?: (p: EntryOut) => void } = $props();
 
   let showExcerpt = $state(false);
 
@@ -24,103 +25,98 @@
       return;
     }
     e.preventDefault();
-    if (d.kind === "post") void openThread(d.forum!, d.id!);
+    if (d.kind === "post") void openEntry(d.forum!, d.id!);
     else if (d.kind === "file") {
       const lines = d.lines ? (d.lines.split("-").map(Number) as [number, number]) : null;
       app.side = { type: "file", forum: d.forum!, path: d.path!, sha: d.sha || undefined, lines };
     } else if (d.kind === "commit") app.side = { type: "commit", forum: d.forum!, sha: d.sha! };
   }
 
-  async function act(change: Parameters<typeof api.update>[2]) {
-    try {
-      await api.update(p.forum, p.id, change);
-      await refresh();
-    } catch (e) {
-      fail(e);
-    }
-  }
-
-  async function accept() {
-    try {
-      await api.update(p.forum, p.thread, { type: "accept", answer: p.id });
-      await refresh();
-    } catch (e) {
-      fail(e);
-    }
-  }
-
-  async function discard() {
-    if (!confirm("Delete this draft?")) return;
-    try {
-      await api.discard(p.forum, p.id);
-      await refresh();
-    } catch (e) {
-      fail(e);
-    }
-  }
+  const hasChips = $derived(p.tags.length > 0 || p.fields.length > 0 || !!p.to || p.files.length > 0 || p.links.length > 0);
+  const hasFoot = $derived(p.commit_list.length > 0 || p.incoming.length > 0 || p.supersedes.length > 0 || !!p.excerpt);
 </script>
 
-<div class={["card", { root: isRoot, accepted: accepted === p.id, focused: focused, draft: p.draft }]} id="post-{p.id}">
-  <div class="head">
-    {#if !isRoot}<span class="kind {p.kind}">{p.kind}</span>{/if}
-    <span class={["who", { agent: p.author_kind === "agent" }]}>
-      {#if p.author_kind === "agent"}◆ {p.model}{#if p.role} <span class="muted">({p.role})</span>{/if}{:else}{p.author_name}{/if}
-    </span>
-    <span class="muted" title={p.created}>{relTime(p.created)}</span>
-    {#if !isRoot}<span class="mono muted">{p.id}</span>{/if}
-    {#if accepted === p.id}<span class="flag verified">accepted</span>{/if}
-    {#if p.draft}<span class="flag draft">draft</span>{/if}
-    {#if p.verified}<span class="flag verified">✓ verified by {p.verified_by}</span>{/if}
-    {#if p.gone}<span class="flag gone">gone</span>{:else if p.level === 1}<span class="flag stale">stale</span>{/if}
-    <span class="grow"></span>
-    {#if p.draft}
-      <button onclick={() => act({ type: "approve" })}>Approve</button>
-      <button class="ghost" onclick={discard}>Discard</button>
-    {:else if p.author_kind === "agent"}
-      {#if p.verified}
-        <button class="ghost" title="Take your verification back" onclick={() => act({ type: "unverify" })}>Unverify</button>
-      {:else}
-        <button class="primary verify" title="You checked this agent post and it holds up" onclick={() => act({ type: "verify" })}>✓ Verify</button>
-      {/if}
+<div class="wrap">
+  <div class={["card", { root: isRoot, focused: p.id === focus }]} id="post-{p.id}">
+    <div class="head">
+      {#if !isRoot}<span class="kind {labelClass(p.label)}">{p.label}</span>{/if}
+      <span class={["who", { agent: p.author_kind === "agent" }]}>
+        {#if p.author_kind === "agent"}◆ {p.model}{#if p.role} <span class="muted">({p.role})</span>{/if}{:else}{p.author}{/if}
+      </span>
+      <span class="muted" title={p.created}>{relTime(p.created)}</span>
+      <span class="mono muted">{p.id}</span>
+      {#if !isRoot && p.status}<span class="status {p.status}">{p.status}</span>{/if}
+      {#if p.waiting}<span class="flag waiting">waiting on {p.to}</span>{/if}
+      {#if p.gone}<span class="flag gone">gone</span>{:else if p.level === 1}<span class="flag stale">stale</span>{:else if p.level === 2}<span class="flag superseded">superseded</span>{/if}
+      <span class="grow"></span>
+      {#if onreply}<button class="ghost" title="Comment on this one" onclick={() => onreply(p)}>Reply</button>{/if}
+    </div>
+
+    {#if hasChips}
+      <div class="chips">
+        {#if p.to}<span class="chip to" title="addressed to">to: {p.to}</span>{/if}
+        {#each p.tags as t (t)}
+          <button class="tag ghost" onclick={() => toggleTerm(`tag:${t}`)}>#{t}</button>
+        {/each}
+        {#each p.fields as [k, v] (k)}
+          <span class="chip field" title="{k}: {v}"><span class="muted">{k}:</span> {v}</span>
+        {/each}
+        {#each p.files as a, i (i)}
+          <button
+            class={["chip file", a.state === "stale" || a.state === "gone" ? a.state : ""]}
+            title={a.state === "stale" ? "the code changed since this was written" : a.state === "gone" ? "the file is gone" : a.sha}
+            onclick={() => (app.side = { type: "file", forum: a.forum, path: a.path, sha: a.sha, lines: a.lines })}
+          >
+            {a.path}{a.lines ? `#L${a.lines[0]}-${a.lines[1]}` : ""}{a.state === "stale" ? " changed" : a.state === "gone" ? " gone" : ""}{a.moved_to ? ` → ${a.moved_to}` : ""}
+          </button>
+        {/each}
+        {#each p.links as l, i (i)}
+          {#if l.kind === "post"}
+            <button class={["chip post", { superseded: l.level === 2, stale: l.level === 1, missing: l.missing }]} onclick={() => openEntry(l.forum, l.id)}>{l.text}</button>
+          {:else}
+            <button class="chip commit" onclick={() => (app.side = { type: "commit", forum: l.forum, sha: l.id })}>{l.text}</button>
+          {/if}
+        {/each}
+      </div>
     {/if}
-    {#if p.kind === "answer" && rootKind === "question" && accepted !== p.id}
-      <button class="ghost" title="Accept this answer and resolve the question" onclick={() => accept()}>Accept</button>
+
+    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+    <div class="prose" onclick={onBodyClick}>{@html p.html}</div>
+
+    {#if hasFoot}
+      <div class="foot">
+        {#if p.commit_list.length}
+          <div class="commits">
+            {#each p.commit_list as c (c.sha)}
+              <button class="commit" onclick={() => (app.side = { type: "commit", forum: p.forum, sha: c.sha })}>
+                <span class="mono">{c.sha.slice(0, 8)}</span> {c.summary}
+              </button>
+            {/each}
+          </div>
+        {/if}
+        {#if p.supersedes.length}
+          <div class="muted small">
+            replaces {#each p.supersedes as s (s.id)}<button class="chip post superseded" onclick={() => openEntry(s.forum, s.id)}>{s.headline}</button>{/each}
+          </div>
+        {/if}
+        {#if p.incoming.length}
+          <div class="muted small">
+            linked from {#each p.incoming as s (s.id)}<button class="chip post" onclick={() => openEntry(s.forum, s.id)}>{s.is_comment ? s.root_headline : s.headline}</button>{/each}
+          </div>
+        {/if}
+        {#if p.excerpt}
+          <button class="ghost small" onclick={() => (showExcerpt = !showExcerpt)}>{showExcerpt ? "▾" : "▸"} source excerpt</button>
+          {#if showExcerpt}<pre class="excerpt">{p.excerpt}</pre>{/if}
+        {/if}
+      </div>
     {/if}
   </div>
 
-  <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-  <div class="prose" onclick={onBodyClick}>{@html p.html}</div>
-
-  {#if p.anchors.some((a) => a.state !== "fresh") || p.commit_list.length || p.linked_from.length || p.supersedes.length || p.excerpt}
-    <div class="foot">
-      {#each p.anchors.filter((a) => a.state !== "fresh") as a}
-        <button class="chip file {a.state}" onclick={() => (app.side = { type: "file", forum: p.forum, path: a.path, sha: a.sha, lines: a.lines })}>
-          {a.path}{a.lines ? `#L${a.lines[0]}-${a.lines[1]}` : ""} {a.state === "stale" ? "changed" : a.state}{a.moved_to ? ` → ${a.moved_to}` : ""}
-        </button>
+  {#if p.children.length}
+    <div class="children">
+      {#each p.children as c (c.id)}
+        <PostCard p={c} depth={depth + 1} {focus} {onreply} />
       {/each}
-      {#if p.commit_list.length}
-        <div class="commits">
-          {#each p.commit_list as c}
-            <button class="commit" onclick={() => (app.side = { type: "commit", forum: p.forum, sha: c.sha })}>
-              <span class="mono">{c.sha.slice(0, 8)}</span> {c.summary}
-            </button>
-          {/each}
-        </div>
-      {/if}
-      {#if p.supersedes.length}
-        <div class="muted small">
-          replaces {#each p.supersedes as s}<button class="chip post superseded" onclick={() => openThread(s.forum, s.id)}>{s.title}</button>{/each}
-        </div>
-      {/if}
-      {#if p.linked_from.length}
-        <div class="muted small">
-          linked from {#each p.linked_from as s}<button class="chip post" onclick={() => openThread(s.forum, s.id)}>{s.is_root ? s.title : s.thread_title}</button>{/each}
-        </div>
-      {/if}
-      {#if p.excerpt}
-        <button class="ghost small" onclick={() => (showExcerpt = !showExcerpt)}>{showExcerpt ? "▾" : "▸"} source excerpt</button>
-        {#if showExcerpt}<pre class="excerpt">{p.excerpt}</pre>{/if}
-      {/if}
     </div>
   {/if}
 </div>
@@ -133,15 +129,14 @@
     padding: 12px 16px 14px;
     margin-bottom: 10px;
   }
-  .card.accepted {
-    border-color: var(--green);
-  }
   .card.focused {
     box-shadow: 0 0 0 1px var(--blue);
   }
-  .card.draft {
-    border-style: dashed;
-    border-color: var(--yellow);
+  /* Each level of comments is indented under a thin rule. */
+  .children {
+    margin-left: 14px;
+    padding-left: 12px;
+    border-left: 1px solid var(--line);
   }
   .head {
     display: flex;
@@ -155,11 +150,6 @@
     font-size: 12px;
     padding: 1px 8px;
   }
-  .head button.verify {
-    background: var(--green);
-    border-color: var(--green);
-    padding: 2px 12px;
-  }
   .who {
     font-weight: 600;
   }
@@ -170,6 +160,24 @@
   }
   .grow {
     flex: 1;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    align-items: center;
+    margin-bottom: 10px;
+  }
+  .chips .tag {
+    padding: 0 2px;
+  }
+  .chip.to {
+    color: var(--yellow);
+    cursor: default;
+  }
+  .chip.field {
+    color: var(--fg-dim);
+    cursor: default;
   }
   .foot {
     margin-top: 10px;

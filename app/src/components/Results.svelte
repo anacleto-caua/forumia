@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { app, openThread, toggleTerm, relTime } from "../lib/state.svelte";
+  import { app, openEntry, toggleTerm, relTime } from "../lib/state.svelte";
   import PostRow from "./PostRow.svelte";
 
   const r = $derived(app.results);
@@ -17,12 +17,12 @@
       <div class="empty">
         <p>Nothing matches.</p>
         {#if r.hidden_stale || r.hidden_superseded}
-          <p class="muted">But {r.hidden_stale} stale and {r.hidden_superseded} superseded posts do.</p>
+          <p class="muted">But {r.hidden_stale} stale and {r.hidden_superseded} superseded entries do.</p>
         {/if}
       </div>
     {/if}
     {#each r.hits as h, i (h.forum + h.id)}
-      <PostRow s={h} selected={i === app.sel} onclick={() => { app.sel = i; void openThread(h.forum, h.id); }} />
+      <PostRow s={h} selected={i === app.sel} onclick={() => { app.sel = i; void openEntry(h.forum, h.id); }} />
     {/each}
     {#if (r.hidden_stale && r.depth < 1) || (r.hidden_superseded && r.depth < 2)}
       <div class="hidden">

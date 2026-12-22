@@ -1,15 +1,15 @@
 <script lang="ts">
   import { onMount } from "svelte";
-  import { app, start, go, goBack, openThread } from "./lib/state.svelte";
+  import { app, start, go, goBack, openEntry } from "./lib/state.svelte";
   import Rail from "./components/Rail.svelte";
   import SearchBar from "./components/SearchBar.svelte";
   import Results from "./components/Results.svelte";
-  import Thread from "./components/Thread.svelte";
+  import Entry from "./components/Entry.svelte";
   import SidePanel from "./components/SidePanel.svelte";
   import QuickOpen from "./components/QuickOpen.svelte";
   import Board from "./components/Board.svelte";
   import Graph from "./components/Graph.svelte";
-  import Review from "./components/Review.svelte";
+  import Waiting from "./components/Waiting.svelte";
   import Compose from "./components/Compose.svelte";
   import Tracker from "./components/Tracker.svelte";
   import Welcome from "./components/Welcome.svelte";
@@ -50,7 +50,7 @@
         if (app.view === "search") app.sel = Math.max(app.sel - 1, 0);
         break;
       case "Enter":
-        if (app.view === "search" && hits[app.sel]) void openThread(hits[app.sel].forum, hits[app.sel].id);
+        if (app.view === "search" && hits[app.sel]) void openEntry(hits[app.sel].forum, hits[app.sel].id);
         break;
       case "b":
         go("board");
@@ -65,8 +65,8 @@
       case "t":
         go("tracker");
         break;
-      case "R":
-        go("review");
+      case "w":
+        go("waiting");
         break;
       default:
         return;
@@ -82,20 +82,20 @@
     {#if app.forums.length === 0}
       <Welcome />
     {:else}
-      {#if app.view === "search" || app.view === "thread"}
+      {#if app.view === "search" || app.view === "entry"}
         <SearchBar />
       {/if}
       <div class="view">
         {#if app.view === "search"}
           <Results />
-        {:else if app.view === "thread"}
-          <Thread />
+        {:else if app.view === "entry"}
+          <Entry />
         {:else if app.view === "board"}
           <Board />
         {:else if app.view === "graph"}
           <Graph />
-        {:else if app.view === "review"}
-          <Review />
+        {:else if app.view === "waiting"}
+          <Waiting />
         {:else if app.view === "compose"}
           <Compose />
         {:else if app.view === "tracker"}

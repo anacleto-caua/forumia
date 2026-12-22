@@ -1,5 +1,5 @@
 <script lang="ts">
-  // The markdown editor used for replies and new posts. Ctrl+Enter submits.
+  // The markdown editor used for comments and new entries. Ctrl+Enter submits.
   // Typing `[[` opens a picker for posts, files and commits.
   import { tick } from "svelte";
   import { api, type Completion } from "../lib/api";

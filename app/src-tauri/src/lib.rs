@@ -5,7 +5,7 @@
 mod views;
 
 use forum_core::index::Index;
-use forum_core::model::{Kind, Post, Status, Verified};
+use forum_core::model::{Post, Status, Value};
 use forum_core::search::{self, Options};
 use forum_core::workspace::Workspace;
 use forum_core::{query, Forum};
@@ -130,10 +130,17 @@ fn quick_open(state: State<AppState>, pattern: String, limit: Option<usize>) -> 
 }
 
 #[tauri::command]
-fn thread(state: State<AppState>, forum: String, id: String) -> R<ThreadOut> {
+fn entry(state: State<AppState>, forum: String, id: String) -> R<EntryPage> {
     let f = state.forums.lock().unwrap();
     let i = f.find(&forum)?;
-    views::thread(&f.refs(), i, &id)
+    views::entry(&f.refs(), i, &id)
+}
+
+/// Entries waiting on `who` (the user by default), across the workspace.
+#[tauri::command]
+fn waiting(state: State<AppState>, who: Option<String>) -> R<Vec<Summary>> {
+    let f = state.forums.lock().unwrap();
+    Ok(views::waiting(&f.refs(), who.as_deref().unwrap_or("user")))
 }
 
 #[tauri::command]
@@ -184,8 +191,8 @@ fn complete(state: State<AppState>, forum: String, what: String, prefix: String)
                     let e = &refs[i].entries[h.entry];
                     Completion {
                         insert: e.post.id.clone(),
-                        label: e.post.title.clone().unwrap_or_default(),
-                        detail: format!("{} {}", e.post.id, e.post.kind),
+                        label: e.post.headline(),
+                        detail: format!("{} {}", e.post.id, e.post.label()),
                     }
                 })
                 .collect())
@@ -207,6 +214,37 @@ fn complete(state: State<AppState>, forum: String, what: String, prefix: String)
             Ok(out)
         }
         "commit" => Ok(views::recent_commits(&f.list[i].forum.root, &prefix)),
+        // Tags in use, for the search bar and the compose form.
+        "tag" => {
+            let p = prefix.to_lowercase();
+            Ok(views::tags_in_use(&f.list[i])
+                .into_iter()
+                .filter(|t| p.is_empty() || t.contains(&p))
+                .take(30)
+                .map(|t| Completion { insert: t.clone(), label: t, detail: String::new() })
+                .collect())
+        }
+        // Names of the repo's own fields in use.
+        "field" => {
+            let p = prefix.to_lowercase();
+            Ok(views::fields_in_use(&f.list[i])
+                .into_iter()
+                .filter(|t| p.is_empty() || t.contains(&p))
+                .take(30)
+                .map(|t| Completion { insert: t.clone(), label: t, detail: String::new() })
+                .collect())
+        }
+        // Values a field has: `prefix` is `name:` or `name:part`.
+        "value" => {
+            let (name, part) = prefix.split_once(':').unwrap_or((prefix.as_str(), ""));
+            let part = part.to_lowercase();
+            Ok(views::field_values(&f.list[i], name)
+                .into_iter()
+                .filter(|v| part.is_empty() || v.to_lowercase().contains(&part))
+                .take(30)
+                .map(|v| Completion { insert: v.clone(), label: v, detail: String::new() })
+                .collect())
+        }
         _ => Err(format!("unknown completion {what}")),
     }
 }
@@ -224,14 +262,58 @@ fn reload_and(state: &State<AppState>, f: &mut Forums, i: usize) -> R<()> {
     f.reload(i)
 }
 
+/// A field value as the CLI reads it: `true`/`false`, a number, a comma
+/// list, else text.
+fn parse_value(s: &str) -> Value {
+    fn scalar(s: &str) -> Value {
+        let s = s.trim();
+        match s {
+            "true" => Value::Bool(true),
+            "false" => Value::Bool(false),
+            _ if !s.is_empty()
+                && s.bytes().all(|b| b.is_ascii_digit() || matches!(b, b'.' | b'-'))
+                && s.parse::<f64>().is_ok() =>
+            {
+                Value::Num(s.to_string())
+            }
+            _ => Value::Str(s.to_string()),
+        }
+    }
+    if s.contains(',') {
+        Value::List(s.split(',').filter(|x| !x.trim().is_empty()).map(scalar).collect())
+    } else {
+        scalar(s)
+    }
+}
+
+/// Read `(name, text)` pairs from the form into fields; blank rows are skipped.
+fn parse_fields(fields: Vec<(String, String)>) -> R<Vec<(String, Value)>> {
+    let mut out: Vec<(String, Value)> = Vec::new();
+    for (k, v) in fields {
+        let k = k.trim().to_string();
+        if k.is_empty() && v.trim().is_empty() {
+            continue;
+        }
+        if !forum_core::validate::valid_field_name(&k) {
+            return Err(format!("{k:?} cannot be a field name; use lowercase letters, digits, - or _"));
+        }
+        if out.iter().any(|(x, _)| *x == k) {
+            return Err(format!("field {k} is there twice"));
+        }
+        out.push((k, parse_value(&v)));
+    }
+    Ok(out)
+}
+
 #[tauri::command]
 #[allow(clippy::too_many_arguments)]
 fn create_post(
     state: State<AppState>,
     forum: String,
-    kind: String,
-    title: String,
+    title: Option<String>,
     tags: Vec<String>,
+    to: Option<String>,
+    fields: Vec<(String, String)>,
     body: String,
     supersedes: Vec<String>,
     status: Option<String>,
@@ -239,13 +321,33 @@ fn create_post(
     let mut f = state.forums.lock().unwrap();
     let i = f.find(&forum)?;
     let fo = f.list[i].forum.clone();
-    let kind = Kind::parse(&kind).filter(|k| k.is_root()).ok_or("pick a kind")?;
-    let (body, warnings) = forum_core::ops::prepare_body(&fo, &body);
-    let author = forum_core::ops::human_author(&fo.root);
-    let mut p = Post::new_root(fo.new_id(), kind, title.trim().to_string(), tags, author, body);
+    let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    let mut clean: Vec<String> = Vec::new();
+    for t in tags {
+        let t = t.trim().trim_start_matches('#').to_lowercase();
+        if t.is_empty() || clean.contains(&t) {
+            continue;
+        }
+        if !forum_core::config::valid_tag(&t) {
+            return Err(format!("tag {t:?} must be lowercase letters, digits, - or _"));
+        }
+        clean.push(t);
+    }
+    let mut p = Post::new(fo.new_id(), title, clean, forum_core::ops::human_author(&fo.root), body);
+    p.to = to.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+    p.fields = parse_fields(fields)?;
     p.supersedes = supersedes;
-    if let Some(s) = status {
+    if let Some(s) = status.filter(|s| !s.is_empty()) {
         p.status = Some(Status::parse(&s).ok_or("unknown status")?);
+    }
+    let mut warnings = forum_core::ops::prepare(&fo, &mut p);
+    // A tag nobody uses yet: say so when it is close to one that is in use.
+    let in_use = views::tags_in_use(&f.list[i]);
+    for t in p.tags.iter().filter(|t| !in_use.contains(t)) {
+        let near = forum_core::ops::near_tags(t, in_use.iter().map(String::as_str));
+        if !near.is_empty() {
+            warnings.push(format!("tag {t} is close to {} (already in use)", near.join(", ")));
+        }
     }
     fo.create(&p).map_err(err)?;
     reload_and(&state, &mut f, i)?;
@@ -253,25 +355,21 @@ fn create_post(
 }
 
 #[tauri::command]
-fn reply(state: State<AppState>, forum: String, id: String, body: String, answer: bool) -> R<WriteOut> {
+fn comment(state: State<AppState>, forum: String, on: String, body: String) -> R<WriteOut> {
     let mut f = state.forums.lock().unwrap();
     let i = f.find(&forum)?;
     let fo = f.list[i].forum.clone();
-    let target = fo.read(&id).map_err(err)?;
-    let thread = target.thread_id().to_string();
-    let kind = if answer { Kind::Answer } else { Kind::Reply };
-    let (body, warnings) = forum_core::ops::prepare_body(&fo, &body);
-    if body.is_empty() {
+    if body.trim().is_empty() {
         return Err("write something first".into());
     }
-    let reply_to = (target.id != thread).then(|| target.id.clone());
-    let p = Post::new_reply(fo.new_id(), kind, thread, reply_to, forum_core::ops::human_author(&fo.root), body);
+    let mut p = Post::comment(fo.new_id(), on, forum_core::ops::human_author(&fo.root), body);
+    let warnings = forum_core::ops::prepare(&fo, &mut p);
     fo.create(&p).map_err(err)?;
     reload_and(&state, &mut f, i)?;
     Ok(WriteOut { id: p.id, warnings })
 }
 
-/// Change one post: status, approve, verify, accept, supersede, body.
+/// Change one entry: status, supersedes, body, title, tags, to, fields.
 #[tauri::command]
 fn update_post(state: State<AppState>, forum: String, id: String, change: Change) -> R<()> {
     let mut f = state.forums.lock().unwrap();
@@ -280,67 +378,28 @@ fn update_post(state: State<AppState>, forum: String, id: String, change: Change
     let mut p = fo.read(&id).map_err(err)?;
     match change {
         Change::Status { status } => p.status = Some(Status::parse(&status).ok_or("unknown status")?),
-        Change::Approve => p.draft = false,
-        Change::Verify => {
-            let by = forum_core::ops::human_author(&fo.root).name.unwrap_or_default();
-            p.verified = Some(Verified { by, at: forum_core::model::now() });
-        }
-        Change::Unverify => p.verified = None,
-        Change::Accept { answer } => {
-            p.accepted = Some(answer);
-            p.status = Some(Status::Resolved);
-        }
         Change::Supersedes { old } => {
             if !p.supersedes.contains(&old) {
                 p.supersedes.push(old);
             }
         }
         Change::Body { body } => {
-            if p.author.is_agent() && !p.draft {
-                return Err("an agent's published post can't be edited; reply or supersede it".into());
+            if p.author.is_agent() {
+                return Err("an agent's entry cannot be edited; comment on it or supersede it".into());
             }
-            p.body = forum_core::ops::prepare_body(&fo, &body).0;
+            p.body = body;
+            forum_core::ops::prepare(&fo, &mut p);
         }
         Change::Title { title } => {
-            if p.title.is_none() {
-                return Err("replies have no title".into());
-            }
-            p.title = Some(title.trim().to_string());
+            let t = title.trim().to_string();
+            p.title = (!t.is_empty()).then_some(t);
         }
         Change::Tags { tags } => p.tags = tags,
+        Change::To { to } => p.to = to.map(|t| t.trim().to_string()).filter(|t| !t.is_empty()),
+        Change::Fields { fields } => p.fields = parse_fields(fields)?,
     }
     fo.save(&p).map_err(err)?;
     reload_and(&state, &mut f, i)
-}
-
-#[tauri::command]
-fn discard(state: State<AppState>, forum: String, id: String) -> R<()> {
-    let mut f = state.forums.lock().unwrap();
-    let i = f.find(&forum)?;
-    let fo = f.list[i].forum.clone();
-    let p = fo.read(&id).map_err(err)?;
-    if !p.draft {
-        return Err("only drafts can be discarded".into());
-    }
-    std::fs::remove_file(fo.post_path(&id)).map_err(err)?;
-    reload_and(&state, &mut f, i)
-}
-
-#[tauri::command]
-fn tag_add(state: State<AppState>, forum: String, tag: String) -> R<Vec<String>> {
-    let mut f = state.forums.lock().unwrap();
-    let i = f.find(&forum)?;
-    if !forum_core::config::valid_tag(&tag) {
-        return Err("tags are lowercase letters, digits, - or _".into());
-    }
-    let mut fo = f.list[i].forum.clone();
-    if !fo.config.has_tag(&tag) {
-        fo.config.tags.push(tag);
-        fo.config.tags.sort();
-        fo.save_config().map_err(err)?;
-    }
-    reload_and(&state, &mut f, i)?;
-    Ok(f.list[i].forum.config.tags.clone())
 }
 
 // ---- watching ----
@@ -423,17 +482,16 @@ pub fn run() {
             workspace_remove,
             search,
             quick_open,
-            thread,
+            entry,
+            waiting,
             file_view,
             commit_view,
             graph,
             tracker,
             complete,
             create_post,
-            reply,
+            comment,
             update_post,
-            discard,
-            tag_add,
         ])
         .run(tauri::generate_context!())
         .expect("error while running forumia");

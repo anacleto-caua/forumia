@@ -1,50 +1,50 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { api, ROOT_KINDS, type Kind } from "../lib/api";
-  import { app, openThread, refresh, fail, toast } from "../lib/state.svelte";
+  import { api, sortTags } from "../lib/api";
+  import { app, openEntry, refresh, fail, toast } from "../lib/state.svelte";
   import Editor from "./Editor.svelte";
 
   const pre = untrack(() => app.compose);
   let forum = $state(untrack(() => app.current || app.forums[0]?.name || ""));
-  let kind = $state<Kind>(ROOT_KINDS.includes(pre?.kind as Kind) ? (pre!.kind as Kind) : "note");
   let title = $state(pre?.title ?? "");
+  let tagsText = $state((pre?.tags ?? []).join(", "));
+  let to = $state(pre?.to ?? "");
+  let rows = $state<{ k: string; v: string }[]>([]);
   let body = $state("");
   let supersedes = $state(pre?.supersedes ?? "");
   let startStatus = $state<"todo" | "doing">("todo");
-  let picked = $state<string[]>([]);
-  let newTag = $state("");
   let sending = $state(false);
 
   // The prefill is single use.
   app.compose = null;
 
-  const tags = $derived(app.forums.find((f) => f.name === forum)?.tags ?? []);
-  const cleanTag = $derived(newTag.trim().toLowerCase());
-  const tagOk = $derived(/^[a-z0-9_-]+$/.test(cleanTag));
+  const info = $derived(app.forums.find((f) => f.name === forum));
+  const inUse = $derived(sortTags(info?.tags ?? []));
+  const picked = $derived(
+    tagsText
+      .split(/[\s,]+/)
+      .map((t) => t.trim().replace(/^#/, "").toLowerCase())
+      .filter(Boolean),
+  );
+  /** The tag being typed, for completion from the tags in use. */
+  const partial = $derived(/[\s,]$/.test(tagsText) ? "" : (tagsText.split(/[\s,]+/).pop() ?? "").replace(/^#/, "").toLowerCase());
+  const sugs = $derived(
+    inUse.filter((t) => !picked.slice(0, partial ? -1 : undefined).includes(t) && (!partial || (t.includes(partial) && t !== partial))).slice(0, 14),
+  );
+  const fresh = $derived(picked.filter((t) => !inUse.includes(t)));
 
   $effect(() => {
     if (!forum && app.forums.length) forum = app.current || app.forums[0].name;
   });
 
-  function toggle(t: string) {
-    picked = picked.includes(t) ? picked.filter((x) => x !== t) : [...picked, t];
-  }
-
-  async function addTag() {
-    if (!tagOk || !forum) return;
-    try {
-      await api.tagAdd(forum, cleanTag);
-      if (!picked.includes(cleanTag)) picked = [...picked, cleanTag];
-      newTag = "";
-      await refresh();
-    } catch (e) {
-      fail(e);
-    }
+  function addTag(t: string) {
+    const head = tagsText.replace(/[^\s,]*$/, "");
+    tagsText = head + t + ", ";
   }
 
   async function submit() {
     if (sending) return;
-    if (!title.trim()) return toast("A post needs a title", true);
+    if (!title.trim() && !body.trim()) return toast("An entry needs a title or a body", true);
     if (!forum) return toast("No forum selected", true);
     sending = true;
     try {
@@ -54,16 +54,17 @@
         .filter(Boolean);
       const r = await api.createPost({
         forum,
-        kind,
-        title: title.trim(),
+        title: title.trim() || undefined,
         tags: picked,
+        to: to.trim() || undefined,
+        fields: rows.filter((r) => r.k.trim() || r.v.trim()).map((r) => [r.k.trim(), r.v.trim()] as [string, string]),
         body,
         supersedes: sup,
-        status: kind === "task" ? startStatus : undefined,
+        status: picked.includes("task") ? startStatus : undefined,
       });
       r.warnings.forEach((w) => toast(w, true));
       await refresh();
-      await openThread(forum, r.id);
+      await openEntry(forum, r.id);
     } catch (e) {
       fail(e);
     } finally {
@@ -73,7 +74,7 @@
 </script>
 
 <article class="compose">
-  <h1>New post</h1>
+  <h1>New entry</h1>
 
   <div class="row">
     <label class="field">
@@ -82,15 +83,12 @@
         {#each app.forums as f (f.name)}<option value={f.name}>{f.name}</option>{/each}
       </select>
     </label>
-    <div class="field">
-      <span class="lbl muted">Kind</span>
-      <div class="seg">
-        {#each ROOT_KINDS as k (k)}
-          <button type="button" class={[`kind ${k}`, { on: kind === k }]} onclick={() => (kind = k)}>{k}</button>
-        {/each}
-      </div>
-    </div>
-    {#if kind === "task"}
+    <label class="field">
+      <span class="lbl muted">To</span>
+      <input type="text" list="to-list" bind:value={to} placeholder="nobody" />
+      <datalist id="to-list"><option value="user"></option></datalist>
+    </label>
+    {#if picked.includes("task")}
       <div class="field">
         <span class="lbl muted">Starts as</span>
         <div class="seg">
@@ -103,47 +101,55 @@
   </div>
 
   <label class="field">
-    <span class="lbl muted">Title</span>
+    <span class="lbl muted">Title (optional)</span>
     <input type="text" bind:value={title} placeholder="Title" />
   </label>
 
   <div class="field">
     <span class="lbl muted">Tags</span>
-    <div class="tags">
-      {#each tags as t (t)}
-        <button type="button" class={["chip", { on: picked.includes(t) }]} onclick={() => toggle(t)}>#{t}</button>
-      {/each}
-      <input
-        class="newtag"
-        type="text"
-        placeholder="add tag"
-        bind:value={newTag}
-        onkeydown={(e) => {
-          if (e.key === "Enter") {
-            e.preventDefault();
-            void addTag();
-          }
-        }}
-      />
-      <button type="button" class="ghost" disabled={!tagOk} onclick={addTag}>Add</button>
-    </div>
+    <input type="text" bind:value={tagsText} placeholder="task, decision, question, or your own; comma separated" spellcheck="false" />
+    {#if sugs.length}
+      <div class="tags">
+        {#each sugs as t (t)}
+          <button type="button" class="chip" onclick={() => addTag(t)}>#{t}</button>
+        {/each}
+      </div>
+    {/if}
+    {#if fresh.length}
+      <div class="help muted">New tag{fresh.length > 1 ? "s" : ""}: {fresh.map((t) => "#" + t).join(" ")}. Tags are free; a close existing one is mentioned after posting.</div>
+    {/if}
+  </div>
+
+  <div class="field">
+    <span class="lbl muted">Fields</span>
+    {#each rows as r, i (i)}
+      <div class="frow">
+        <input type="text" list="field-names" class="fk" placeholder="name" bind:value={r.k} />
+        <input type="text" class="fv" placeholder="value (a, b for a list)" bind:value={r.v} />
+        <button type="button" class="ghost" title="Remove" onclick={() => (rows = rows.filter((_, j) => j !== i))}>×</button>
+      </div>
+    {/each}
+    <datalist id="field-names">
+      {#each info?.fields ?? [] as n (n)}<option value={n}></option>{/each}
+    </datalist>
+    <div><button type="button" class="ghost" onclick={() => (rows = [...rows, { k: "", v: "" }])}>+ field</button></div>
   </div>
 
   <div class="field">
     <span class="lbl muted">Body</span>
     <Editor bind:value={body} {forum} rows={14} placeholder="Write markdown… (Ctrl+Enter posts)" onsubmit={submit} />
     <div class="help muted">
-      <kbd>[[</kbd> links a post, a file (<span class="mono">#L10-20</span> for lines) or a commit (<span class="mono">@</span>).
+      <kbd>[[</kbd> links an entry, a file (<span class="mono">#L10-20</span> for lines) or a commit (<span class="mono">@</span>).
     </div>
   </div>
 
   <label class="field">
     <span class="lbl muted">Supersedes</span>
-    <input type="text" bind:value={supersedes} placeholder="post ids, comma separated" />
+    <input type="text" bind:value={supersedes} placeholder="entry ids, comma separated" />
   </label>
 
   <div class="actions">
-    <button class="primary" disabled={sending || !title.trim()} onclick={submit}>Post</button>
+    <button class="primary" disabled={sending || (!title.trim() && !body.trim())} onclick={submit}>Post</button>
     <span class="muted">Ctrl+Enter</span>
   </div>
 </article>
@@ -204,8 +210,15 @@
     opacity: 1;
     border-color: var(--blue);
   }
-  .newtag {
-    width: 130px;
+  .frow {
+    display: flex;
+    gap: 6px;
+  }
+  .fk {
+    width: 160px;
+  }
+  .fv {
+    flex: 1;
   }
   .help {
     font-size: 12.5px;

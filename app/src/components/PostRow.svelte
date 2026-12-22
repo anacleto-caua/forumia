@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { Summary } from "../lib/api";
+  import { labelClass, type Summary } from "../lib/api";
   import { app, toggleTerm, relTime } from "../lib/state.svelte";
 
   let { s, selected = false, onclick }: { s: Summary; selected?: boolean; onclick: () => void } = $props();
@@ -8,19 +8,18 @@
 
 <!-- svelte-ignore a11y_click_events_have_key_events -->
 <div class={["row", { sel: selected, old: s.level === 2 }]} role="button" tabindex="-1" {onclick}>
-  <span class="kind {s.kind}">{s.kind}</span>
+  <span class="kind {labelClass(s.label)}" title={s.label}>{s.label}</span>
   <div class="main">
     <div class="title">
-      {#if !s.is_root}<span class="in muted">↳ {s.thread_title}:</span>{/if}
-      <span class="t">{s.title}</span>
+      {#if s.is_comment}<span class="in muted">↳ on {s.root_headline}:</span>{/if}
+      <span class="t">{s.headline}</span>
     </div>
     <div class="meta">
       <span class="mono muted">{many ? `${s.forum}:` : ""}{s.id}</span>
       {#if s.status}<span class="status {s.status}">{s.status}</span>{/if}
       {#if s.level === 2}<span class="flag superseded">superseded</span>{:else if s.gone}<span class="flag gone">gone</span>{:else if s.level === 1}<span class="flag stale">stale</span>{/if}
-      {#if s.draft}<span class="flag draft">draft</span>{/if}
-      {#if s.verified}<span class="flag verified">verified</span>{/if}
-      {#each s.tags as t}
+      {#if s.waiting}<span class="flag waiting" title="waiting on {s.to}">waiting on {s.to}</span>{/if}
+      {#each s.tags.filter((t) => t !== s.label) as t}
         <!-- svelte-ignore a11y_click_events_have_key_events -->
         <span class="tag" role="button" tabindex="-1" onclick={(e) => (e.stopPropagation(), toggleTerm(`tag:${t}`))}>#{t}</span>
       {/each}
@@ -29,7 +28,7 @@
   <div class="side">
     <span class={["who", { agent: s.agent }]} title={s.author}>{s.agent ? "◆ " : ""}{s.author}</span>
     <span class="muted mono" title={s.created}>{relTime(s.created)}</span>
-    {#if s.is_root && s.replies}<span class="muted mono" title="replies">↩ {s.replies}</span>{/if}
+    {#if s.comments}<span class="muted mono" title="comments">↩ {s.comments}</span>{/if}
     {#if s.commits}<span class="muted mono" title="commits">⎇ {s.commits}</span>{/if}
   </div>
 </div>
@@ -57,6 +56,9 @@
   .kind {
     justify-self: start;
     margin-top: 2px;
+    max-width: 78px;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .title {
     white-space: nowrap;

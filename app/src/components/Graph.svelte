@@ -5,14 +5,16 @@
   import { EdgeArrowProgram } from "sigma/rendering";
   import forceAtlas2 from "graphology-layout-forceatlas2";
   import FA2Layout from "graphology-layout-forceatlas2/worker";
-  import { api, type Kind } from "../lib/api";
-  import { app, openThread, fail } from "../lib/state.svelte";
+  import { api } from "../lib/api";
+  import { app, openEntry, fail } from "../lib/state.svelte";
 
-  const KINDS: Kind[] = ["task", "question", "decision", "finding", "note"];
+  /** Reserved labels have their own colour; every other label shares "other". */
+  const KINDS = ["task", "decision", "question", "other"];
+  const group = (kind: string) => (KINDS.includes(kind) ? kind : "other");
   const LAYOUT_MS = 2500;
 
   // Filters (reactive) and view state (plain: read by the sigma reducers).
-  let kinds = $state<Record<string, boolean>>({ task: true, question: true, decision: true, finding: true, note: true });
+  let kinds = $state<Record<string, boolean>>({ task: true, decision: true, question: true, other: true });
   let showSuperseded = $state(true);
   let tag = $state("all");
   let focus = $state(false);
@@ -33,7 +35,7 @@
   function readColors() {
     const cs = getComputedStyle(document.documentElement);
     const out: Record<string, string> = {};
-    for (const n of ["bg", "dim", "red", "orange", "fg", "k-task", "k-question", "k-decision", "k-finding", "k-note"]) {
+    for (const n of ["bg", "dim", "red", "orange", "yellow", "fg", "k-task", "k-question", "k-decision", "k-other"]) {
       out[n] = cs.getPropertyValue("--" + n).trim() || "#888888";
     }
     return out;
@@ -57,15 +59,16 @@
     return `rgb(${v[0]},${v[1]},${v[2]})`;
   }
 
-  function nodeColor(kind: string, level: number): string {
-    let c = colors["k-" + kind] ?? colors.dim;
+  function nodeColor(kind: string, level: number, waiting: boolean): string {
+    let c = colors["k-" + group(kind)] ?? colors.dim;
+    if (waiting) c = mix(c, colors.yellow, 0.6);
     if (level === 1) c = mix(c, colors.orange, 0.55);
     if (level >= 2) c = mix(c, colors.bg, 0.72);
     return c;
   }
 
   function hidden(a: Record<string, any>, key: string): boolean {
-    if (!kinds[a.kind]) return true;
+    if (!kinds[group(a.kind)]) return true;
     if (a.level >= 2 && !showSuperseded) return true;
     if (tag !== "all" && !a.tags.includes(tag)) return true;
     if (focusSet && !focusSet.has(key)) return true;
@@ -74,7 +77,7 @@
 
   function computeFocus() {
     focusSet = null;
-    const t = app.threadKey;
+    const t = app.entryKey;
     if (!focus || !t) return;
     const start = `${t.forum}:${t.id}`;
     if (!graph.hasNode(start)) return;
@@ -155,9 +158,10 @@
       const attrs = {
         label: n.level >= 2 ? "" : n.title,
         title: n.title,
-        size: Math.min(14, 4 + 3 * Math.log2(1 + n.replies)),
-        color: nodeColor(n.kind, n.level),
+        size: Math.min(16, 4 + 3 * Math.log2(1 + n.comments)) + (n.waiting ? 2 : 0),
+        color: nodeColor(n.kind, n.level, n.waiting),
         kind: n.kind,
+        waiting: n.waiting,
         level: n.level,
         tags: n.tags,
         forum: n.forum,
@@ -277,7 +281,7 @@
     });
     s.on("clickNode", ({ node }) => {
       const a = graph.getNodeAttributes(node);
-      void openThread(a.forum, a.id);
+      void openEntry(a.forum, a.id);
     });
     void load();
     return () => {
@@ -294,7 +298,7 @@
   });
 
   $effect(() => {
-    void [kinds.task, kinds.question, kinds.decision, kinds.finding, kinds.note, showSuperseded, tag, focus, app.threadKey];
+    void [kinds.task, kinds.question, kinds.decision, kinds.other, showSuperseded, tag, focus, app.entryKey];
     untrack(recompute);
   });
 </script>
@@ -304,7 +308,7 @@
   <div class="bar">
     <div class="row">
       {#each KINDS as k}
-        <button class={["kind", k, { off: !kinds[k] }]} onclick={() => (kinds[k] = !kinds[k])}>{k}</button>
+        <button class={["kind", k, { off: !kinds[k] }]} title={k === "other" ? "entries with any other tag" : k} onclick={() => (kinds[k] = !kinds[k])}>{k}</button>
       {/each}
       <button class={["ghost", { off: !showSuperseded }]} onclick={() => (showSuperseded = !showSuperseded)}>superseded</button>
       <select bind:value={tag} aria-label="Filter by tag">
@@ -313,13 +317,13 @@
           <option value={t}>{t}</option>
         {/each}
       </select>
-      {#if app.threadKey}
-        <button class={["ghost", { on: focus }]} onclick={() => (focus = !focus)}>Focus current thread</button>
+      {#if app.entryKey}
+        <button class={["ghost", { on: focus }]} onclick={() => (focus = !focus)}>Focus current entry</button>
       {/if}
     </div>
     <div class="legend mono muted">
       {counts.shown}/{counts.nodes} nodes · {counts.edges} edges ·
-      <span class="line">link</span> <span class="arrow">supersedes</span>
+      <span class="line">link</span> <span class="arrow">supersedes</span> <span class="wait">yellow: waiting</span>
     </div>
   </div>
 </div>
@@ -387,5 +391,8 @@
   }
   .arrow {
     color: var(--red);
+  }
+  .wait {
+    color: var(--yellow);
   }
 </style>

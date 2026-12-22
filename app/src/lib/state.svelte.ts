@@ -1,9 +1,9 @@
 // App-wide state and navigation. Components read `app` and call the
 // functions here; they don't talk to each other directly.
 import { listen } from "@tauri-apps/api/event";
-import { api, type ForumInfo, type SearchOut, type ThreadOut } from "./api";
+import { api, type ForumInfo, type SearchOut, type EntryPage } from "./api";
 
-export type View = "search" | "thread" | "board" | "graph" | "review" | "compose" | "tracker";
+export type View = "search" | "entry" | "board" | "graph" | "waiting" | "compose" | "tracker";
 
 export type Side =
   | { type: "file"; forum: string; path: string; sha?: string; lines?: [number, number] | null }
@@ -12,7 +12,7 @@ export type Side =
 
 interface Place {
   view: View;
-  thread: { forum: string; id: string } | null;
+  entry: { forum: string; id: string } | null;
 }
 
 export const app = $state({
@@ -23,8 +23,8 @@ export const app = $state({
   results: null as SearchOut | null,
   searching: false,
   sel: 0,
-  thread: null as ThreadOut | null,
-  threadKey: null as { forum: string; id: string } | null,
+  entry: null as EntryPage | null,
+  entryKey: null as { forum: string; id: string } | null,
   side: null as Side,
   quickOpen: false,
   /** Forum new posts go to; the first one by default. */
@@ -32,8 +32,10 @@ export const app = $state({
   /** Bumped on every live change, so views can refetch. */
   tick: 0,
   toast: null as { text: string; error: boolean } | null,
+  /** Set when an entry is opened to answer it: the comment box takes focus. */
+  focusComment: false,
   /** Prefill for the compose view. */
-  compose: null as null | { kind?: string; supersedes?: string; title?: string },
+  compose: null as null | { tags?: string[]; supersedes?: string; title?: string; to?: string },
 });
 
 const back: Place[] = [];
@@ -51,8 +53,8 @@ export function fail(e: unknown) {
 }
 
 export function go(view: View) {
-  if (view === app.view && view !== "thread") return;
-  back.push({ view: app.view, thread: app.threadKey });
+  if (view === app.view && view !== "entry") return;
+  back.push({ view: app.view, entry: app.entryKey });
   app.view = view;
 }
 
@@ -67,22 +69,23 @@ export function goBack() {
     return;
   }
   app.view = p.view;
-  if (p.thread) void loadThread(p.thread.forum, p.thread.id);
+  if (p.entry) void loadEntry(p.entry.forum, p.entry.id);
 }
 
-export async function openThread(forum: string, id: string) {
-  if (app.view !== "thread" || app.threadKey?.forum !== forum || app.threadKey?.id !== id) {
-    back.push({ view: app.view, thread: app.threadKey });
+export async function openEntry(forum: string, id: string, answer = false) {
+  if (app.view !== "entry" || app.entryKey?.forum !== forum || app.entryKey?.id !== id) {
+    back.push({ view: app.view, entry: app.entryKey });
   }
-  app.view = "thread";
-  await loadThread(forum, id);
+  app.focusComment = answer;
+  app.view = "entry";
+  await loadEntry(forum, id);
 }
 
-/** Load a thread into `app.thread` without changing the view (Review previews with it). */
-export async function loadThread(forum: string, id: string) {
+/** Load an entry (and its comments) into `app.entry` without changing the view. */
+export async function loadEntry(forum: string, id: string) {
   try {
-    app.threadKey = { forum, id };
-    app.thread = await api.thread(forum, id);
+    app.entryKey = { forum, id };
+    app.entry = await api.entry(forum, id);
   } catch (e) {
     fail(e);
   }
@@ -136,7 +139,7 @@ export async function refreshForums() {
 /** After a write: refresh whatever is on screen. */
 export async function refresh() {
   app.tick++;
-  await Promise.all([refreshForums(), runSearch(), app.threadKey && (app.view === "thread" || app.view === "review") ? loadThread(app.threadKey.forum, app.threadKey.id) : null]);
+  await Promise.all([refreshForums(), runSearch(), app.entryKey && app.view === "entry" ? loadEntry(app.entryKey.forum, app.entryKey.id) : null]);
 }
 
 export async function start() {
