@@ -1,7 +1,8 @@
 ---
 id: z7bg5h
-kind: task
 title: 'Design revision: Rust core, search language, depth levels, tasks in the forum, app look'
+tags:
+- task
 status: done
 author:
   kind: human

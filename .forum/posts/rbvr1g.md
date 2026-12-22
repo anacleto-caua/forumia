@@ -1,8 +1,8 @@
 ---
 id: rbvr1g
-kind: decision
 title: '`kind` folds into tags; `task`, `decision` and `question` are reserved tags'
 tags:
+- decision
 - design
 author:
   kind: agent

@@ -1,7 +1,8 @@
 ---
 id: tsn2r9
-kind: note
 title: Log imported from TRACKER.md
+tags:
+- note
 author:
   kind: human
   name: Cauã Anacleto

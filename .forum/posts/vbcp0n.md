@@ -1,14 +1,13 @@
 ---
 id: vbcp0n
-kind: finding
 title: forum install claude writes the absolute path of forum.exe into the committed .claude/settings.json, so hooks break for anyone else who clones the repo
 tags:
+- finding
 - claude
 - cli
 status: resolved
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:19:15Z
+files:
+- crates/cli/src/install.rs#L21-24@c85b55dcec
 author:
   kind: agent
   tool: claude-code

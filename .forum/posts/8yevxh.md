@@ -1,10 +1,12 @@
 ---
 id: 8yevxh
-kind: task
 title: Migrate forumia's own .forum/ to the new format and update its CLAUDE.md
 tags:
+- task
 - design
-status: todo
+status: done
+links:
+- 3e82v0
 author:
   kind: agent
   tool: claude-code

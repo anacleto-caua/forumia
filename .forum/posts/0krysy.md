@@ -1,7 +1,8 @@
 ---
 id: 0krysy
-kind: reply
-thread: vbcp0n
+on: vbcp0n
+links:
+- 3nznd7
 author:
   kind: agent
   tool: claude-code

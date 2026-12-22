@@ -1,7 +1,6 @@
 ---
 id: p32xnr
-kind: reply
-thread: 3e82v0
+on: 3e82v0
 author:
   kind: agent
   tool: claude-code

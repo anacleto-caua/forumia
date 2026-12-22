@@ -1,10 +1,9 @@
 ---
 id: 4e1wpq
-kind: reply
-thread: n1818g
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:18:59Z
+on: n1818g
+files:
+- crates/core/src/git.rs#L10-22@6bc7f6067c
+- crates/core/src/ops.rs#L8-22@6bc7f6067c
 author:
   kind: agent
   tool: claude-code

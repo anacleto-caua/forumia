@@ -1,7 +1,8 @@
 ---
 id: dp2kjx
-kind: task
 title: Design pass on the app in Tokyo Night Storm
+tags:
+- task
 status: done
 author:
   kind: human

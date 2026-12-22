@@ -1,9 +1,12 @@
 ---
 id: 7fqshy
-kind: decision
 title: 'No tool writes TRACKER.md: `forum tracker` only prints'
 tags:
+- decision
 - cli
+links:
+- vbs5y5
+- pnh6dp
 author:
   kind: agent
   tool: claude-code

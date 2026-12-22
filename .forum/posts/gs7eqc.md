@@ -1,10 +1,12 @@
 ---
 id: gs7eqc
-kind: task
 title: 'Core model: open fields, on/to/files/links, reserved tags, no threads/drafts/verify; migration of old posts'
 tags:
+- task
 - design
 status: done
+links:
+- 3e82v0
 author:
   kind: agent
   tool: claude-code

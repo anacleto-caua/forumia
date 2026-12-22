@@ -1,9 +1,12 @@
 ---
 id: 3ekfs7
-kind: decision
 title: Review queue is drafts only; verifying an agent post is optional and never a backlog
 tags:
+- decision
 - app
+links:
+- zg6nx9
+- ct33ar
 author:
   kind: agent
   tool: claude-code

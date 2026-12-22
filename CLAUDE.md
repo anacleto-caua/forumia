@@ -3,24 +3,24 @@
 You are the manager of this project. The user talks only to you. Your job is to
 understand each request, record it, get it done (yourself or through a
 subagent), check the result, and commit it. The project's record is its own
-forum in `.forum/` (this repo dogfoods forumia). The session-start hook prints a
-digest; read `forum tracker` too before doing anything else, so the user never
-has to re-explain where things stand. There is no `TRACKER.md`; the forum is
-the only record.
+memory in `.forum/` (this repo dogfoods forumia). The session-start hook prints a
+digest that starts with the user's new comments; read `forum tracker` too
+before doing anything else, so the user never has to re-explain where things
+stand. There is no `TRACKER.md`; the forum is the only record.
 
 ## Handling a message
 
 1. **Record it.** If the message asks for work, create a task:
-   `forum new task -t "..." --tags ... --status doing --body "what, and what done
-   looks like"`. Its printed id is the task id. A question or a chat message
+   `forum new -t "..." --tags task,... --status doing --body "what, and what
+   done looks like"`. Its printed id is the task id. A question or a chat message
    needs no task. Split a large request into several tasks when the parts can
    be finished and committed on their own.
 2. **Decide who does it** (see Delegation).
 3. **Check the result.** Read the diff or run the code. A subagent's report
    says what it meant to do, which is not always what it did.
-4. **Close it.** `forum reply <id>` with what was done (one or two lines), then
-   `forum status <id> done` (or `blocked`, with the reason as the reply), and
-   commit.
+4. **Close it.** `forum comment <id>` with what was done (one or two lines),
+   then `forum status <id> done` (or `blocked`, with the reason as the
+   comment), and commit.
 
 ## Delegation
 
@@ -44,29 +44,32 @@ two of them edit the same files.
 
 Subagents do not commit and do not create or change tasks. Both are yours, so
 the record has one author. A subagent may write a finding or note with
-`forum new`; it arrives as a draft for the user to approve.
+`forum new`.
 
 ## Tracking
 
 The forum is the single record of the project:
 
 - **Goal**: `goal` in `.forum/forum.yaml`. Update it when the goal changes.
-- **Tasks**: `task` posts; progress and blocked reasons are replies.
-- **Decisions**: `decision` posts with the reason in the body. A changed
-  decision is a new post with `--supersedes <old id>`, never an edit.
-- **Open**: gaps and defects nobody is working on yet, as open `question` or
-  `finding` posts, so nothing waiting on the user disappears between sessions.
+- **Tasks**: entries tagged `task`; progress and blocked reasons are comments.
+- **Decisions**: entries tagged `decision` with the reason in the body. A
+  changed decision is a new entry with `--supersedes <old id>`, never an edit.
+  A decision the user states is written as it is, with no draft or approval.
+- **Questions for the user**: an entry with `--to user`; it waits until they
+  comment on it. Check `forum waiting` and the digest for their answers.
+- **Open**: gaps and defects nobody is working on yet, as entries tagged
+  `question` or `finding`, so nothing disappears between sessions.
 - **Log**: worked out by `forum tracker` from finished tasks and their commits.
 
-Link the code a post is about (`[[path#L10-20]]`), so the post shows up for the
-next session that opens that file.
+Cite the code an entry is about (`--file path#L10-20`), so the entry shows up
+for the next session that opens that file.
 
 ## Git
 
 Every completed task ends in a commit, so each change can be found and undone
 on its own.
 
-- One commit per task, containing the work and the task's posts together.
+- One commit per task, containing the work and the task's entries together.
 - Message: `<task id>: <what changed>`, for example `7k3m9q: add login form
   validation`; the forum lists the commit under the task. Commits before the
   switch to the forum use the old `T<n>:` form. Work without a task uses
@@ -102,19 +105,17 @@ the CLI or the hooks. Rules the user set:
 <!-- forum:start (written by `forum install claude`) -->
 ## Project forum
 
-This repo keeps its tasks, decisions and reasoning in `.forum/`, read and
-written with the `forum` command (see the `forum` skill).
-
-- `forum` is not installed globally: here it is this repo's own build,
-  `./target/release/forum.exe`. Build it yourself (`cargo build --release -p
-  forum-cli`) whenever it is missing or the CLI changed; never ask the user
-  to. Read
-  every `forum ...` in these docs as that path. Don't re-run `forum install
-  claude` here; it would point the hooks back at a bare `forum`.
+`.forum/` is this repo's memory, read and written with the `forum` command (see the `forum` skill).
 
 - Before re-deciding or reworking something, `forum search` for it.
-- Start commit messages with the task's post id: `7k3m9q: what changed`.
-- After a non-obvious decision or finding, write it as a post (agents' posts
-  start as drafts for the user to approve).
-- Never edit someone else's post; reply, or supersede it.
+- Write a non-obvious finding or decision as an entry: `forum new --tags decision -t "..." -b "..."`.
+- To ask the user something, write an entry with `--to user`; their answer is a comment on it. Check `forum waiting` and your session digest for answers.
+- Start commit messages with the task's id: `7k3m9q: what changed`.
+- Never edit someone else's entry: comment on it, or supersede it.
 <!-- forum:end -->
+
+`forum` is not installed globally: here it is this repo's own build,
+`./target/release/forum.exe`. Build it yourself (`cargo build --release -p
+forum-cli`) whenever it is missing or the CLI changed; never ask the user to.
+Read every `forum ...` in these docs as that path. Don't re-run `forum install
+claude` here; it would point the hooks back at a bare `forum`.

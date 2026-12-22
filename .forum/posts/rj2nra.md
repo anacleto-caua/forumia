@@ -1,10 +1,6 @@
 ---
 id: rj2nra
-kind: reply
-thread: qc9jxc
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:18:56Z
+on: qc9jxc
 author:
   kind: agent
   tool: claude-code

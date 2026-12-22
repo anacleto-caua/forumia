@@ -1,7 +1,8 @@
 ---
 id: 5gbp8v
-kind: decision
 title: Rust core and `forum` binary; TypeScript only for the Svelte UI (replaces the earlier TypeScript-core plan)
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

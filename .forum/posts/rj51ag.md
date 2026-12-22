@@ -1,7 +1,6 @@
 ---
 id: rj51ag
-kind: reply
-thread: gs7eqc
+on: gs7eqc
 author:
   kind: agent
   tool: claude-code

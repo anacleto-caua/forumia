@@ -1,7 +1,8 @@
 ---
 id: 8zsbxt
-kind: task
 title: Project manager setup
+tags:
+- task
 status: done
 author:
   kind: human

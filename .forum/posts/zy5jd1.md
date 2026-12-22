@@ -1,7 +1,8 @@
 ---
 id: zy5jd1
-kind: decision
 title: A Bash PreToolUse hook records the subagent and its transcript per session; `forum` reads the model from the transcript
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

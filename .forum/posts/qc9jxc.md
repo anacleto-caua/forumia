@@ -1,13 +1,10 @@
 ---
 id: qc9jxc
-kind: task
 title: GitHub releases for the forum CLI (Windows, Linux, macOS) so the forumia skill can download it
 tags:
+- task
 - cli
 status: done
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:19:04Z
 author:
   kind: agent
   tool: claude-code

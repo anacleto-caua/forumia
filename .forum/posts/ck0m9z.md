@@ -1,7 +1,8 @@
 ---
 id: ck0m9z
-kind: decision
 title: Agents use the CLI through Bash, no MCP server at first
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

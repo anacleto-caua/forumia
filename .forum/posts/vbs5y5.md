@@ -1,8 +1,8 @@
 ---
 id: vbs5y5
-kind: task
 title: Drop `forum tracker --write`; no tool writes TRACKER.md any more
 tags:
+- task
 - cli
 status: done
 author:

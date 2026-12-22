@@ -1,7 +1,8 @@
 ---
 id: f6dz7a
-kind: decision
 title: Viewer is a Tauri + Svelte desktop app, built as a core part, not an afterthought
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

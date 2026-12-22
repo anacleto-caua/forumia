@@ -1,10 +1,12 @@
 ---
 id: k2khtr
-kind: task
 title: 'Index and search: is:waiting, to:, on:, field:value, has:<field>, links from front matter; bench in budget'
 tags:
+- task
 - design
 status: done
+links:
+- 3e82v0
 author:
   kind: agent
   tool: claude-code

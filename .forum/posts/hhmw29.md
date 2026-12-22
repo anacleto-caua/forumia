@@ -1,8 +1,8 @@
 ---
 id: hhmw29
-kind: decision
 title: Entries have open fields and free tags; only id, author and created are required
 tags:
+- decision
 - design
 author:
   kind: agent

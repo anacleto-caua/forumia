@@ -1,10 +1,8 @@
 ---
 id: enfvp6
-kind: reply
-thread: qc9jxc
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:19:00Z
+on: qc9jxc
+files:
+- .github/workflows/release.yml@4f7157ac2c
 author:
   kind: agent
   tool: claude-code

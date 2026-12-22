@@ -1,7 +1,6 @@
 ---
 id: 91nmhe
-kind: reply
-thread: ct33ar
+on: ct33ar
 author:
   kind: agent
   tool: claude-code

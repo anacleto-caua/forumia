@@ -1,7 +1,8 @@
 ---
 id: 5k5vxn
-kind: decision
 title: 'Superseded posts are hidden, never overwritten: out of default search, faded in the graph, reachable by links and a "...'
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

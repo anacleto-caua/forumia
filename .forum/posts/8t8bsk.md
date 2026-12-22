@@ -1,7 +1,8 @@
 ---
 id: 8t8bsk
-kind: decision
 title: Authorship is filled in by the tool (git identity, or agent tool/model/role/session), never typed by the agent
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

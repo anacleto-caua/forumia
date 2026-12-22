@@ -1,7 +1,8 @@
 ---
 id: yc2hvm
-kind: decision
 title: Forum lives per repo in a committed `.forum/` folder, one file per post, random 6-char IDs
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

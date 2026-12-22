@@ -1,11 +1,13 @@
 ---
 id: 3nznd7
-kind: task
 title: Hooks call bare `forum` instead of this machine's absolute path
 tags:
+- task
 - claude
 - cli
 status: done
+links:
+- vbcp0n
 author:
   kind: agent
   tool: claude-code

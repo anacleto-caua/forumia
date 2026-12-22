@@ -1,8 +1,8 @@
 ---
 id: ct33ar
-kind: task
 title: Review shows only drafts; verify is a voluntary badge, not a queue
 tags:
+- task
 - app
 status: done
 author:

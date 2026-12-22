@@ -1,8 +1,8 @@
 ---
 id: rw4r2q
-kind: decision
 title: 'A comment is an entry of its own with `on: <id>`, not a line inside another entry'
 tags:
+- decision
 - design
 author:
   kind: agent

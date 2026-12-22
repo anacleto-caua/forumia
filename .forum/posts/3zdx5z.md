@@ -1,7 +1,8 @@
 ---
 id: 3zdx5z
-kind: decision
 title: Humans and agents post in the same threads
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

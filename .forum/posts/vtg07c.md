@@ -1,7 +1,8 @@
 ---
 id: vtg07c
-kind: decision
 title: A post keeps an excerpt of its source session; the session link is optional and is expected to break
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

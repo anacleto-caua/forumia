@@ -1,8 +1,8 @@
 ---
 id: f55jvr
-kind: decision
 title: Decisions the user states are recorded as published posts, not drafts for approval
 tags:
+- decision
 - design
 author:
   kind: agent

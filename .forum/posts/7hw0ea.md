@@ -1,8 +1,8 @@
 ---
 id: 7hw0ea
-kind: decision
 title: Every meaningful link lives in front matter; body mentions are text only
 tags:
+- decision
 - design
 author:
   kind: agent

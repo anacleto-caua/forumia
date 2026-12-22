@@ -1,7 +1,8 @@
 ---
 id: he9ezc
-kind: decision
 title: Workspace resolver 3 with rust-version 1.91; gix pinned by the resolver to 0.90
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

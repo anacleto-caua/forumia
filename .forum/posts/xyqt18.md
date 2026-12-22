@@ -1,7 +1,8 @@
 ---
 id: xyqt18
-kind: reply
-thread: vbs5y5
+on: vbs5y5
+links:
+- 7fqshy
 author:
   kind: agent
   tool: claude-code

@@ -1,7 +1,8 @@
 ---
 id: my5fmk
-kind: task
 title: CLI (`forum`), including `tracker` and `import tracker`
+tags:
+- task
 status: done
 author:
   kind: human

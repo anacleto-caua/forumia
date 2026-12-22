@@ -1,8 +1,8 @@
 ---
 id: vyr81c
-kind: decision
 title: 'No drafts: Claude asks for approval with an entry addressed to the user and waits on it'
 tags:
+- decision
 - design
 author:
   kind: agent

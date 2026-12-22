@@ -1,7 +1,6 @@
 ---
 id: f9wqg7
-kind: reply
-thread: 17j8hs
+on: 17j8hs
 author:
   kind: agent
   tool: claude-code

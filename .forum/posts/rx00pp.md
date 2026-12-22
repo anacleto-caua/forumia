@@ -1,7 +1,8 @@
 ---
 id: rx00pp
-kind: task
 title: Switch forumia from `TRACKER.md` to its own forum
+tags:
+- task
 status: done
 author:
   kind: human

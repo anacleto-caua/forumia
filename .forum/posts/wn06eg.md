@@ -1,7 +1,8 @@
 ---
 id: wn06eg
-kind: task
 title: Compose, reply, review queue, task board
+tags:
+- task
 status: done
 author:
   kind: human

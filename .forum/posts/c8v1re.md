@@ -1,7 +1,8 @@
 ---
 id: c8v1re
-kind: decision
 title: 'App look: Tokyo Night Storm, from firefox-homepage'
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

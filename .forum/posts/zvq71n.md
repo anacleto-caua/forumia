@@ -1,7 +1,8 @@
 ---
 id: zvq71n
-kind: decision
 title: Post bodies are rendered to HTML in Rust; raw HTML in a post shows as text, only http/https/mailto links stay live
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

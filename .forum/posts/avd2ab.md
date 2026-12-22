@@ -1,13 +1,10 @@
 ---
 id: avd2ab
-kind: task
 title: Open in Review should show the post beside the review list
 tags:
+- task
 - app
 status: done
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:19:01Z
 author:
   kind: agent
   tool: claude-code

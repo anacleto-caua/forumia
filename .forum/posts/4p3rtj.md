@@ -1,7 +1,8 @@
 ---
 id: 4p3rtj
-kind: task
 title: 'Design spec: storage, post format, links, derived state, architecture, agent side, app, build plan (DESIGN.md)'
+tags:
+- task
 status: done
 author:
   kind: human

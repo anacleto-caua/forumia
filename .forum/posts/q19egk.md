@@ -1,7 +1,8 @@
 ---
 id: q19egk
-kind: task
 title: 'Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts'
+tags:
+- task
 status: done
 author:
   kind: human

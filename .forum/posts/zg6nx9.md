@@ -1,13 +1,12 @@
 ---
 id: zg6nx9
-kind: task
 title: Review in the left rail needs a count of items waiting
 tags:
+- task
 - app
 status: done
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T15:19:04Z
+files:
+- app/src/components/Rail.svelte#L15@4f7157ac2c
 author:
   kind: agent
   tool: claude-code

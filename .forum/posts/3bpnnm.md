@@ -1,8 +1,8 @@
 ---
 id: 3bpnnm
-kind: decision
 title: 'The names stay: `forum` CLI and `.forum/` folder'
 tags:
+- decision
 - design
 author:
   kind: agent

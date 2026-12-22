@@ -1,7 +1,8 @@
 ---
 id: 93vbgx
-kind: decision
 title: npm Tauri packages pinned to the Rust crates' minor versions (api ~2.12, dialog ~2.8, opener ~2.7)
+tags:
+- decision
 author:
   kind: human
   name: Cauã Anacleto

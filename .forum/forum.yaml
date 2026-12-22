@@ -1,19 +1,9 @@
 name: forumia
-goal: 'A local forum for software projects that humans and AI agents both read and write: structured posts linked to files, commits and each other, with fuzzy search and a graph view in a Tauri app, plus a CLI and Claude Code hooks so agents use it as project memory. The point is to make project handling better: the reasoning behind the code stops disappearing between sessions.'
-tags:
-- app
-- claude
-- cli
-- core
-- design
-- docs
-- format
-- search
-agent_drafts: true
+goal: 'A structured memory inside each repo that Claude writes, reads, links and supersedes, and that the user reads, posts to, comments on and answers: free-form entries with typed front-matter links to code, commits and each other, a CLI and hooks that put the relevant entries in front of Claude cheaply, and a Tauri app as the user''s main tool. The point is better project handling: the reasoning behind the code stops disappearing between sessions.'
 ranking:
   stale: 0.6
   superseded: 0.2
-  verified: 1.2
+  human: 1.2
   half_life_days: 365.0
   newer_sibling: 0.85
   age_floor: 0.3

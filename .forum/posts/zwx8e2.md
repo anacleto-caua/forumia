@@ -1,7 +1,6 @@
 ---
 id: zwx8e2
-kind: reply
-thread: 3nznd7
+on: 3nznd7
 author:
   kind: agent
   tool: claude-code

@@ -1,7 +1,6 @@
 ---
 id: wn1qgk
-kind: reply
-thread: 58jndw
+on: 58jndw
 author:
   kind: agent
   tool: claude-code

@@ -1,10 +1,6 @@
 ---
 id: p8vsjn
-kind: reply
-thread: 2ddwxj
-verified:
-  by: Cauã Anacleto
-  at: 2026-12-22T14:10:34Z
+on: 2ddwxj
 author:
   kind: agent
   tool: claude-code
