@@ -42,7 +42,8 @@ enum Cmd {
     #[command(visible_alias = "s")]
     Search {
         query: Vec<String>,
-        /// 0: current only, 1: add stale, 2: add superseded.
+        /// 0: current, 1: add stale, 2: add superseded. Stale decisions and
+        /// open entries show at 0.
         #[arg(long, short)]
         depth: Option<u8>,
         #[arg(long, short, default_value_t = 30)]

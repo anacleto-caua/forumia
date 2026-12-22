@@ -15,7 +15,7 @@ const END: &str = "<!-- forum:end -->";
 const HOOKS: &[(&str, Option<&str>, &str)] = &[
     ("SessionStart", None, "session-start"),
     ("PreToolUse", Some("Bash|PowerShell"), "pre-tool-use"),
-    ("PostToolUse", Some("Read|Edit|Write"), "post-tool-use"),
+    ("PostToolUse", Some("Read|Edit|Write|Bash|PowerShell"), "post-tool-use"),
 ];
 
 pub fn claude(f: &Forum) -> Result<()> {
@@ -83,7 +83,7 @@ pub fn claude(f: &Forum) -> Result<()> {
     std::fs::write(&md_path, md)?;
 
     println!("installed for Claude Code in {}:", f.root.display());
-    println!("  .claude/settings.json   hooks: SessionStart, PreToolUse(Bash|PowerShell), PostToolUse(Read|Edit|Write)");
+    println!("  .claude/settings.json   hooks: SessionStart, PreToolUse(Bash|PowerShell), PostToolUse(Read|Edit|Write|Bash|PowerShell)");
     println!("  .claude/skills/forum    the forum skill");
     println!("  CLAUDE.md               forum section");
     println!("hooks and agents call `forum`, so keep it on PATH.");

@@ -6,8 +6,9 @@
 //!   saved to `CLAUDE_ENV_FILE` for `forum new`.
 //! - `pre-tool-use` (Bash|PowerShell): before a `forum` command runs, record which model
 //!   and subagent are running it, so its posts get the right author.
-//! - `post-tool-use` (Read|Edit|Write): name the posts that link to the file,
-//!   once per file per session.
+//! - `post-tool-use` (Read|Edit|Write|Bash|PowerShell): name the entries that
+//!   link to the file, or to the files a shell command names, once per file per
+//!   session.
 
 use anyhow::Result;
 use crate::out;
@@ -134,43 +135,145 @@ pub fn who(forum: &Forum, session: &str) -> Option<(Option<String>, Option<Strin
 }
 
 fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
-    let file = v["tool_input"]["file_path"].as_str()?;
-    let rel = relative(&forum.root, Path::new(file))?;
-    if rel.starts_with(".forum/") {
-        return None;
-    }
+    let input = &v["tool_input"];
+    let mut files: Vec<String> = match (input["file_path"].as_str(), input["command"].as_str()) {
+        (Some(f), _) => relative(&forum.root, Path::new(f)).into_iter().collect(),
+        (None, Some(c)) => command_files(&forum.root, Path::new(v["cwd"].as_str()?), c),
+        _ => return None,
+    };
+    files.retain(|f| !f.starts_with(".forum/"));
     // Once per file per session, so repeated reads cost nothing.
     let session = v["session_id"].as_str().map(safe).unwrap_or_default();
     let seen_path = forum.cache_dir().join(format!("seen-{session}.txt"));
     let seen = std::fs::read_to_string(&seen_path).unwrap_or_default();
-    if seen.lines().any(|l| l == rel) {
+    files.retain(|f| !seen.lines().any(|l| l == f));
+    if files.is_empty() {
         return None;
     }
     let index = Index::load(forum.clone()).ok()?;
-    let q = query::parse(&format!("file:{rel}")).ok()?;
-    let r = search::search(&[&index], &q, &Options { limit: 3, ..Options::default() });
-    if r.hits.is_empty() && r.hidden_stale == 0 {
-        return None;
-    }
-    {
-        use std::io::Write;
-        let _ = std::fs::create_dir_all(forum.cache_dir());
-        if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&seen_path) {
-            let _ = writeln!(f, "{rel}");
+    let mut blocks = Vec::new();
+    let mut shown = Vec::new();
+    for rel in &files {
+        if shown.len() == MAX_FILES {
+            break;
         }
-    }
-    let mut lines = vec![format!("forum: entries linked to {rel} (read with `forum show <id>`):")];
-    for h in &r.hits {
-        let e = &index.entries[h.entry];
-        lines.push(format!("- {} {}: {}", e.post.id, e.post.label(), e.post.headline()));
-    }
-    if r.hidden_stale > 0 {
-        lines.push(format!("- +{} stale (`forum about {rel} --depth 1`)", r.hidden_stale));
+        if let Some(b) = entries_for(&index, rel) {
+            blocks.push(b);
+            shown.push(rel.as_str());
+        }
     }
     // The process ends right after; freeing every entry would cost more
     // than the lookup did.
     std::mem::forget(index);
+    if shown.is_empty() {
+        return None;
+    }
+    use std::io::Write;
+    let _ = std::fs::create_dir_all(forum.cache_dir());
+    if let Ok(mut f) = std::fs::OpenOptions::new().append(true).create(true).open(&seen_path) {
+        let _ = writeln!(f, "{}", shown.join("\n"));
+    }
+    Some(blocks.join("\n"))
+}
+
+/// How many files one shell command can bring up entries for.
+const MAX_FILES: usize = 3;
+
+/// The entries linked to one file, or nothing.
+fn entries_for(index: &Index, rel: &str) -> Option<String> {
+    let q = query::parse(&format!("file:{rel}")).ok()?;
+    let r = search::search(&[index], &q, &Options { limit: 3, ..Options::default() });
+    if r.hits.is_empty() && r.hidden_stale == 0 {
+        return None;
+    }
+    let mut lines = vec![format!("forum: entries linked to {rel} (read with `forum show <id>`):")];
+    for h in &r.hits {
+        let e = &index.entries[h.entry];
+        let stale = if e.is_stale() { " (stale)" } else { "" };
+        lines.push(format!("- {} {}: {}{stale}", e.post.id, e.post.label(), e.post.headline()));
+    }
+    if r.hidden_stale > 0 {
+        lines.push(format!("- +{} stale (`forum about {rel} --depth 1`)", r.hidden_stale));
+    }
     Some(lines.join("\n"))
+}
+
+/// The files in the repo that a shell command names (`cat src/a.rs`), in
+/// order. Not a shell parser: it splits words, follows `cd`, and keeps the
+/// words that are files. Runs after every shell command, so it stays cheap
+/// and gives up on long ones.
+fn command_files(root: &Path, cwd: &Path, command: &str) -> Vec<String> {
+    // A heredoc's text isn't part of the command.
+    let command = command.split("<<").next().unwrap_or("");
+    let mut dir = cwd.to_path_buf();
+    let mut out: Vec<String> = Vec::new();
+    let mut looked = 0;
+    for words in segments(command) {
+        let program = words.first().map(|w| w.rsplit(['/', '\\']).next().unwrap_or(w).to_lowercase());
+        match program.as_deref() {
+            Some("cd" | "pushd" | "set-location") => {
+                if let Some(to) = words.iter().skip(1).find(|w| !w.starts_with('-')) {
+                    dir = dir.join(native(to));
+                }
+                continue;
+            }
+            // Its arguments cite files; they don't read them.
+            Some("forum" | "forum.exe") => continue,
+            _ => {}
+        }
+        for w in words.iter().filter(|w| w.contains(['.', '/', '\\']) && !w.starts_with('-')) {
+            looked += 1;
+            if looked > 40 {
+                return out;
+            }
+            let path = dir.join(native(w));
+            if path.is_file() {
+                if let Some(rel) = relative(root, &path) {
+                    if !out.contains(&rel) {
+                        out.push(rel);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// A command's words, one list per simple command. Quotes group words;
+/// `\` is kept, since PowerShell paths use it.
+fn segments(command: &str) -> Vec<Vec<String>> {
+    let mut all = vec![Vec::new()];
+    let mut word = String::new();
+    let mut quote = None;
+    for c in command.chars() {
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => word.push(c),
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c.is_whitespace() || ";|&(){}<>=,".contains(c) => {
+                if !word.is_empty() {
+                    all.last_mut().unwrap().push(std::mem::take(&mut word));
+                }
+                if ";|&(){}\n".contains(c) {
+                    all.push(Vec::new());
+                }
+            }
+            None => word.push(c),
+        }
+    }
+    if !word.is_empty() {
+        all.last_mut().unwrap().push(word);
+    }
+    all
+}
+
+/// Git Bash writes `C:\x` as `/c/x`; turn that back on Windows.
+fn native(path: &str) -> String {
+    let b = path.as_bytes();
+    if cfg!(windows) && b.len() > 2 && b[0] == b'/' && b[1].is_ascii_alphabetic() && b[2] == b'/' {
+        return format!("{}:{}", b[1] as char, &path[2..]);
+    }
+    path.to_string()
 }
 
 /// `path` relative to `root` with forward slashes, if it is inside it.
@@ -265,6 +368,29 @@ pub fn digest(index: &Index, remember: bool) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_in_commands() {
+        let root = std::env::temp_dir().join(format!("forumia-cmd-{}", std::process::id()));
+        std::fs::create_dir_all(root.join("src")).unwrap();
+        for f in ["src/a.rs", "src/b c.rs", "README.md"] {
+            std::fs::write(root.join(f), "x").unwrap();
+        }
+        let f = |cwd: &Path, c: &str| command_files(&root, cwd, c);
+        assert_eq!(f(&root, "cat src/a.rs | head -5; sed -n 1,9p README.md"), ["src/a.rs", "README.md"]);
+        assert_eq!(f(&root, "cat 'src/b c.rs' > out.txt"), ["src/b c.rs"]);
+        assert_eq!(f(&root, "cd src && cat a.rs ../README.md"), ["src/a.rs", "README.md"]);
+        assert_eq!(f(&std::env::temp_dir(), &format!("cd \"{}\"; cat src/a.rs", root.display())), ["src/a.rs"]);
+        assert_eq!(f(&root, "./target/release/forum.exe new --file src/a.rs"), Vec::<String>::new());
+        assert_eq!(f(&root, "cat <<EOF\nsrc/a.rs\nEOF"), Vec::<String>::new());
+        assert_eq!(f(&root, "cargo test && ls src"), Vec::<String>::new());
+        if cfg!(windows) {
+            assert_eq!(f(&root, "Get-Content .\\src\\a.rs -TotalCount 5"), ["src/a.rs"]);
+            let msys = root.display().to_string().replace('\\', "/").replacen("C:", "/c", 1);
+            assert_eq!(f(Path::new("C:/"), &format!("cat {msys}/src/a.rs")), ["src/a.rs"]);
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
 
     #[test]
     fn relative_paths() {

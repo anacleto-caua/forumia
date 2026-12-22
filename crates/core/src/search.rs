@@ -81,9 +81,9 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
             if !ok || !phrases_ok(e, &q.phrases) {
                 continue;
             }
-            let level = e.level();
-            if level > depth {
-                if level == 2 {
+            let needs = e.depth();
+            if needs > depth {
+                if needs == 2 {
                     out.hidden_superseded += 1;
                 } else {
                     out.hidden_stale += 1;
@@ -113,7 +113,7 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
 /// human wrote it, and whether a newer sibling exists. DESIGN.md §4.
 pub fn weight(index: &Index, e: &Entry, now: DateTime<Utc>) -> f32 {
     let r = &index.forum.config.ranking;
-    let mut w = match e.level() {
+    let mut w = match e.depth() {
         2 => r.superseded,
         1 => r.stale,
         _ => 1.0,
@@ -336,7 +336,7 @@ pub fn quick_open(indexes: &[&Index], pattern: &str, limit: usize) -> Vec<Hit> {
             }
             let hay = format!("{} {}", e.post.id, e.post.headline());
             if let Some(s) = pat.score(Utf32Str::new(&hay, &mut buf), &mut matcher) {
-                let w = match e.level() {
+                let w = match e.depth() {
                     0 => 1.0,
                     1 => 0.8,
                     _ => 0.5,

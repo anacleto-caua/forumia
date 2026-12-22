@@ -42,7 +42,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Read|Edit|Write",
+        "matcher": "Read|Edit|Write|Bash|PowerShell",
         "hooks": [
           {
             "type": "command",

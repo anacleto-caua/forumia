@@ -28,8 +28,9 @@ Optional fields: `title`, `tags`, `status`, `on`, `to`, `files`, `links`,
   the user's answers are comments. Comments nest.
 - **Waiting**: an entry with `--to user` waits until the user comments on it
   or it is `resolved`.
-- **Stale**: the cited code changed since the entry was written. **Superseded**:
-  a newer entry replaces it.
+- **Stale**: the cited lines changed since the entry was written. A stale
+  decision still holds until it is superseded; check it against the code.
+  **Superseded**: a newer entry replaces it.
 
 ## Commands
 

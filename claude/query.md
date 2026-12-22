@@ -28,7 +28,8 @@ filter (tag:sync,ui). Plain words match fuzzily (typos and prefixes);
   has:links has:file has:commit has:commits has:comments has:<field>
   is:waiting is:open is:stale is:gone is:superseded is:root is:comment
   forum:around               one forum (with --all)
-  depth:1                    0 current (default), 1 adds stale, 2 adds superseded
+  depth:1                    0 current (default), 1 adds stale (decisions and open
+                             entries show at 0 anyway), 2 adds superseded
   sort:new                   relevance (default with words), new, old, active
 
 Examples

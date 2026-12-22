@@ -25,7 +25,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SNAPSHOT: &str = "index.bin";
 const VOCAB: &str = "vocab.bin";
-const SNAPSHOT_VERSION: u32 = 5;
+const SNAPSHOT_VERSION: u32 = 6;
 
 /// What became of the lines a file link points at.
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -87,7 +87,7 @@ impl Entry {
     pub fn anchor(&self, link: usize) -> Option<&Anchor> {
         self.anchors.iter().find(|a| a.link as usize == link)
     }
-    /// 0: current, 1: stale, 2: superseded. Search shows depth >= level.
+    /// The entry's state: 0 current, 1 stale, 2 superseded.
     pub fn level(&self) -> u8 {
         if self.is_superseded() {
             2
@@ -95,6 +95,15 @@ impl Entry {
             1
         } else {
             0
+        }
+    }
+    /// The search depth that shows this entry. A stale decision still holds
+    /// until it is superseded, and open work is still open, so those stay at
+    /// 0 and only carry the stale mark. DESIGN.md §4.
+    pub fn depth(&self) -> u8 {
+        match self.level() {
+            1 if self.post.is_decision() || self.post.is_open() => 0,
+            l => l,
         }
     }
 }
@@ -235,7 +244,9 @@ impl<'g> GitCache<'g> {
                 return a;
             }
         }
-        a.state = if old_blob == new_blob {
+        // An edit somewhere in a file says nothing about a citation of the
+        // whole file, so only lines go stale.
+        a.state = if old_blob == new_blob || lines.is_none() {
             AnchorState::Fresh
         } else {
             let key = (old_blob, new_blob, lines);

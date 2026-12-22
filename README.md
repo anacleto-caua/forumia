@@ -83,7 +83,8 @@ forum check                               # format, references, stale links
 ```
 
 **Nothing is deleted, old things fade.** An entry about code that has since
-changed is *stale* and appears from `-d 1`; an entry replaced by a newer one
+changed is *stale* and appears from `-d 1`, unless it is a decision or still
+open: those stay listed, marked stale. An entry replaced by a newer one
 is *superseded* and appears from `-d 2`. Search tells you how many it hid.
 
 ## The app

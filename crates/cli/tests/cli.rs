@@ -66,10 +66,12 @@ three
 ").unwrap();
     git(&dir, &["commit", "-qam", &format!("{task}: change two")]);
     let s = ok(&dir, &["search", "tag:task"]);
-    assert!(!s.contains(&task) && s.contains("+1 stale"), "{s}");
+    assert!(s.contains(&task) && s.contains("stale"), "open work stays listed: {s}");
     assert!(ok(&dir, &["show", &task]).contains("change two"), "commit listed");
 
     ok(&dir, &["status", &task, "done"]);
+    let s = ok(&dir, &["search", "tag:task"]);
+    assert!(!s.contains(&task) && s.contains("+1 stale"), "{s}");
     assert!(ok(&dir, &["tracker"]).contains(&format!("done {task}")));
     let bad = forum(&dir, &["status", &q, "doing"]);
     assert!(!bad.status.success());
@@ -101,7 +103,7 @@ fn install_and_record_author() {
     let pre = s["hooks"]["PreToolUse"].as_array().unwrap();
     assert_eq!(pre.len(), 1, "{pre:?}");
     assert_eq!(pre[0]["matcher"], "Bash|PowerShell");
-    assert_eq!(s["hooks"]["PostToolUse"][0]["matcher"], "Read|Edit|Write");
+    assert_eq!(s["hooks"]["PostToolUse"][0]["matcher"], "Read|Edit|Write|Bash|PowerShell");
 
     let input = serde_json::json!({
         "cwd": dir, "session_id": "s1", "tool_name": "PowerShell", "model": "claude-opus-5-6",

@@ -177,9 +177,11 @@ commits and `commit:` search finds the task behind a commit.
 ## 4. Derived state, depth and ranking
 
 - **Superseded**: an entry that a newer entry lists in `supersedes`.
-- **Stale**: an entry citing code whose lines changed since the pinned commit.
-  Renames are followed; a deleted file marks the citation **gone**. Cached per
-  (commit, path, HEAD).
+- **Stale**: an entry citing lines of code that changed since the pinned
+  commit. A citation of a whole file doesn't go stale, since an edit somewhere
+  in it says nothing about the entry. Renames are followed; a deleted file
+  marks the citation **gone**, which counts as stale. Cached per (commit,
+  path, HEAD).
 - **Waiting**: an entry with `to: X`, not `resolved`, with no comment by X
   after it. This is what "waiting on you" lists for the user, and what Claude
   checks when it resumes.
@@ -189,15 +191,19 @@ Search hides old material by depth:
 
 | Depth | Shows |
 | --- | --- |
-| `0` (default) | current entries: not stale, not superseded |
-| `1` | adds stale entries |
+| `0` (default) | current entries, and stale ones that still hold: decisions, and anything open |
+| `1` | adds the other stale entries |
 | `2` | adds superseded entries |
+
+A stale decision holds until something supersedes it, and an open task or
+question is still open, so changed code marks them `stale` without hiding
+them or lowering their rank (decision t47m2w).
 
 Hidden matches are counted on one line (`+3 stale (--depth 1)`). A filter
 that asks for a hidden state raises the depth by itself. `forum show`, a link
 and the graph reach any entry at any depth.
 
-Ranking within the depth is text match × age × state: stale ×0.6, superseded
+Ranking within the depth is text match × age × state: stale (depth 1) ×0.6, superseded
 ×0.2, entries by the user ×1.2; age decays slowly. Weights live in
 `forum.yaml`.
 
@@ -330,8 +336,11 @@ retry…`); `--json` gives full records.
     Claude most needs to read.
   - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.
-  - `PostToolUse` on `Read|Edit|Write`: nothing when no current entry cites the
-    file; otherwise at most 3 lines naming them, once per file per session.
+  - `PostToolUse` on `Read|Edit|Write|Bash|PowerShell`: nothing when no entry
+    cites the file; otherwise at most 3 lines naming them, once per file per
+    session. For a shell command the files are the ones it names (`cat
+    src/a.rs`), at most 3 of them; a command that names none ends before the
+    index is loaded.
 - **No MCP server.** The CLI through Bash costs no context until used.
 
 ### How it fits with the other files

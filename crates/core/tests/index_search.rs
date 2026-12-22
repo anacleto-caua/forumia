@@ -87,7 +87,7 @@ fn staleness_commits_and_search() {
     let f = Forum::init(&dir, "demo").unwrap();
 
     let low = root(&f, &["finding", "sync"], "Retry count in pairing", &format!("See [[src/pair.rs#L2-4@{c1s}]]."));
-    let high = root(&f, &["question", "sync"], "Why the timeout?", &format!("[[src/pair.rs#L15-18@{c1s}]] and [[{}]]", low.id));
+    let high = root(&f, &["finding", "sync"], "Why the timeout?", &format!("[[src/pair.rs#L15-18@{c1s}]] and [[{}]]", low.id));
     let gone = root(&f, &["note", "ui"], "Old module", &format!("[[src/old.rs@{c1s}]]"));
     let moved = root(&f, &["note", "ui"], "Moved module", &format!("[[src/moved.rs#L1-3@{c1s}]]"));
     let task = root(&f, &["task", "sync"], "Raise pairing retries", "No links here.");
@@ -195,6 +195,52 @@ fn staleness_commits_and_search() {
     let q = search::quick_open(&[&index], "raise retr", 5);
     assert_eq!(index.entries[q[0].entry].post.id, task.id);
 
+    std::fs::remove_dir_all(&dir).ok();
+}
+
+/// Code moving on hides settled notes about it, not decisions or open work,
+/// and an edit elsewhere in a file doesn't touch a citation of the whole file.
+#[test]
+fn stale_but_live_entries_stay_visible() {
+    let dir = temp_repo();
+    std::fs::write(dir.join("a.rs"), lines(9, "a")).unwrap();
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "init"]);
+    let sha = git(&dir, &["rev-parse", "HEAD"])[..10].to_string();
+    let f = Forum::init(&dir, "live").unwrap();
+    let at = format!("[[a.rs#L5@{sha}]]");
+    let decision = root(&f, &["decision"], "Keep it", &at);
+    let question = root(&f, &["question"], "Why?", &at);
+    let task = root(&f, &["task"], "Change it", &at);
+    let finding = root(&f, &["finding"], "It is slow", &at);
+    let whole = root(&f, &["finding"], "About the file", &format!("[[a.rs@{sha}]]"));
+    std::fs::write(dir.join("a.rs"), lines(9, "a").replace("line 5 a", "line 5 b")).unwrap();
+    git(&dir, &["commit", "-qam", "edit"]);
+
+    let index = Index::load(f.clone()).unwrap();
+    for p in [&decision, &question, &task, &finding] {
+        assert!(index.get(&p.id).unwrap().is_stale());
+    }
+    assert!(!index.get(&whole.id).unwrap().is_stale());
+    let shown = vec![decision.id.clone(), question.id.clone(), task.id.clone(), whole.id.clone()];
+    assert_eq!(ids(&index, "file:a.rs"), sorted(shown));
+    assert_eq!(ids(&index, "file:a.rs depth:1").len(), 5);
+
+    // Finished work about changed code is history again.
+    let mut done = f.read(&task.id).unwrap();
+    done.status = Some(Status::Done);
+    f.save(&done).unwrap();
+    // Superseding is what retires a decision.
+    let mut newer = root(&f, &["decision"], "Drop it", "x");
+    newer.supersedes = vec![decision.id.clone()];
+    f.save(&newer).unwrap();
+    let index = Index::load(f.clone()).unwrap();
+    assert_eq!(ids(&index, "file:a.rs"), sorted(vec![question.id.clone(), whole.id.clone()]));
+
+    // The file going away is news for every citation of it.
+    git(&dir, &["rm", "-q", "a.rs"]);
+    git(&dir, &["commit", "-qm", "remove"]);
+    assert!(Index::load(f).unwrap().get(&whole.id).unwrap().is_gone());
     std::fs::remove_dir_all(&dir).ok();
 }
 

@@ -4,6 +4,7 @@ title: Live decisions drop out of default search as soon as their cited file cha
 tags:
 - finding
 - claude
+status: resolved
 files:
 - crates/core/src/search.rs@7fd6575f5e
 links:

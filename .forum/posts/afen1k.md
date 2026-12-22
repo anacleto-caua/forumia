@@ -4,6 +4,7 @@ title: File hook stays silent when Claude reads files through the shell
 tags:
 - finding
 - claude
+status: resolved
 files:
 - crates/cli/src/install.rs@7fd6575f5e
 author:
