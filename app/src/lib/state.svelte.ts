@@ -78,7 +78,8 @@ export async function openThread(forum: string, id: string) {
   await loadThread(forum, id);
 }
 
-async function loadThread(forum: string, id: string) {
+/** Load a thread into `app.thread` without changing the view (Review previews with it). */
+export async function loadThread(forum: string, id: string) {
   try {
     app.threadKey = { forum, id };
     app.thread = await api.thread(forum, id);
@@ -135,7 +136,7 @@ export async function refreshForums() {
 /** After a write: refresh whatever is on screen. */
 export async function refresh() {
   app.tick++;
-  await Promise.all([refreshForums(), runSearch(), app.threadKey && app.view === "thread" ? loadThread(app.threadKey.forum, app.threadKey.id) : null]);
+  await Promise.all([refreshForums(), runSearch(), app.threadKey && (app.view === "thread" || app.view === "review") ? loadThread(app.threadKey.forum, app.threadKey.id) : null]);
 }
 
 export async function start() {

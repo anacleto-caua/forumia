@@ -4,7 +4,7 @@ kind: task
 title: Open in Review should show the post beside the review list
 tags:
 - app
-status: todo
+status: done
 author:
   kind: agent
   tool: claude-code
