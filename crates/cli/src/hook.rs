@@ -361,9 +361,52 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(keep.unwrap_or(rest).to_string())
 }
 
+/// While the memory is small, all that still holds, newest first: with its
+/// text up to `MAX_TEXT` characters, by title up to `MAX_TITLES` entries. That
+/// costs less than one search. None for a larger memory, or an empty one.
+fn standing(live: &[&Entry]) -> Option<String> {
+    const MAX_TEXT: usize = 6000;
+    const MAX_TITLES: usize = 30;
+    let mut hold: Vec<&Entry> = live
+        .iter()
+        .copied()
+        .filter(|e| e.post.on.is_none() && !e.post.is_task() && !e.post.is_question() && e.post.status != Some(Status::Resolved))
+        .collect();
+    if hold.is_empty() || hold.len() > MAX_TITLES {
+        return None;
+    }
+    hold.sort_by_key(|e| std::cmp::Reverse(e.post.created));
+    let head = |e: &Entry| {
+        let stale = if e.is_stale() { " (stale)" } else { "" };
+        format!("- {} {}: {}{stale}", e.post.id, e.post.label(), e.post.headline())
+    };
+    let mut full = String::from("All decisions and findings that still hold, in full; no need to search for more:\n");
+    for e in &hold {
+        full.push_str(&head(e));
+        // Without a title the headline is the body's first line.
+        let body = e.post.body.trim();
+        if !body.is_empty() && body != e.post.headline() {
+            full.push_str(&format!("\n  {}", body.replace('\n', "\n  ")));
+        }
+        if !e.comments.is_empty() {
+            full.push_str(&format!("\n  +{} comments: `forum show {}`", e.comments.len(), e.post.id));
+        }
+        full.push('\n');
+    }
+    if full.chars().count() <= MAX_TEXT {
+        return Some(full);
+    }
+    let titles: Vec<String> = hold.iter().map(|e| head(e)).collect();
+    Some(format!(
+        "All decisions and findings that still hold; no need to search for more. Read those that matter with `forum show <id> <id> ...`:\n{}\n",
+        titles.join("\n")
+    ))
+}
+
 /// A short summary for an agent starting a session: what the user wrote
 /// since the last one, what waits on them, tasks in progress, open
-/// questions. At most ~10 lines, and nothing at all for an empty forum.
+/// questions. At most ~10 lines, plus all that still holds while that is
+/// little, and nothing at all for an empty forum.
 pub fn digest(index: &Index, remember: bool) -> String {
     if index.entries.is_empty() && index.errors.is_empty() {
         return String::new();
@@ -426,7 +469,11 @@ pub fn digest(index: &Index, remember: bool) -> String {
     if !index.errors.is_empty() {
         out.push_str(&format!("{} entry files fail to parse; run `forum check`.\n", index.errors.len()));
     }
-    out.push_str("`forum search <words>` finds past decisions and findings; the forum skill has the format and commands.\n");
+    if let Some(all) = standing(&live) {
+        out.push_str(&all);
+    } else {
+        out.push_str("`forum search <words>` finds past decisions and findings; the forum skill has the format and commands.\n");
+    }
     if remember {
         let _ = std::fs::create_dir_all(&cache);
         let _ = std::fs::write(&stamp, chrono::Utc::now().timestamp().to_string());

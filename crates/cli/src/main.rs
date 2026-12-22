@@ -56,7 +56,8 @@ enum Cmd {
     },
     /// Show an entry with its comments.
     Show {
-        id: String,
+        #[arg(required = true)]
+        ids: Vec<String>,
         #[arg(long)]
         json: bool,
     },
@@ -96,9 +97,13 @@ enum Cmd {
         /// The part of the conversation this came from (agents).
         #[arg(long)]
         excerpt: Option<String>,
-        /// Starting status (tasks: todo, doing; others: open).
+        /// Starting status (tasks: todo, doing, done; others: open).
         #[arg(long)]
         status: Option<String>,
+        /// Also write the finished task this entry came from, and link to it.
+        /// Its id is printed on a second line; start the commit message with it.
+        #[arg(long, value_name = "TITLE")]
+        task: Option<String>,
     },
     /// Comment on an entry. The body comes from --body or stdin.
     Comment {
@@ -118,7 +123,13 @@ enum Cmd {
         set: Vec<String>,
     },
     /// Set an entry's status: todo, doing, done, blocked (tasks); open, resolved.
-    Status { id: String, status: String },
+    Status {
+        id: String,
+        status: String,
+        /// A comment to write with it: what was done, or why it is blocked.
+        #[arg(long, short)]
+        body: Option<String>,
+    },
     /// Mark <old> as replaced by <new>.
     Supersede { old: String, new: String },
     /// Entries waiting on someone (default: the user).
@@ -372,11 +383,19 @@ fn run(cli: Cli) -> Result<()> {
             let r = search::search(&refs, &parsed, &Options { depth, limit, ..Options::default() });
             out::results(&refs, &r, json, all)?;
         }
-        Cmd::Show { id, json } => {
+        Cmd::Show { ids, json } => {
+            if json && ids.len() > 1 {
+                bail!("--json shows one entry at a time");
+            }
             let f = forum(&cli.forum)?;
-            let id = resolve_id(&f, &id)?;
+            let ids = ids.iter().map(|id| resolve_id(&f, id)).collect::<Result<Vec<_>>>()?;
             let index = Index::load(f)?;
-            out::show(&index, &id, json)?;
+            for (i, id) in ids.iter().enumerate() {
+                if i > 0 {
+                    println!("\n==========\n");
+                }
+                out::show(&index, id, json)?;
+            }
         }
         Cmd::About { path, depth, json } => {
             let index = Index::load(forum(&cli.forum)?)?;
@@ -385,7 +404,7 @@ fn run(cli: Cli) -> Result<()> {
             let r = search::search(&[&index], &q, &Options { depth, ..Options::default() });
             out::results(&[&index], &r, json, false)?;
         }
-        Cmd::New { title, tags, to, body, file, link, set, supersedes, excerpt, status } => {
+        Cmd::New { title, tags, to, body, file, link, set, supersedes, excerpt, status, task } => {
             let f = forum(&cli.forum)?;
             let body = read_body(body)?;
             let title = title.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
@@ -403,9 +422,29 @@ fn run(cli: Cli) -> Result<()> {
             }
             apply_extras(&mut p, &file, &link, &set)?;
             with_excerpt(&mut p, excerpt);
+            let task = task.map(|t| t.trim().to_string()).filter(|t| !t.is_empty());
+            let task = match task {
+                Some(_) if p.is_task() => bail!("--task is for an entry that isn't a task; use --status done"),
+                Some(t) => {
+                    let mut t = Post::new(f.new_id(), Some(t), vec!["task".into()], p.author.clone(), String::new());
+                    t.status = Some(Status::Done);
+                    apply_extras(&mut t, &file, &[], &[])?;
+                    prepare(&f, &mut t);
+                    apply_extras(&mut p, &[], &[t.id.clone()], &[])?;
+                    Some(t)
+                }
+                None => None,
+            };
+            // The task first, so the link to it is good when it is checked.
+            if let Some(t) = &task {
+                f.create(t)?;
+            }
             prepare(&f, &mut p);
             f.create(&p)?;
             println!("{}", p.id);
+            if let Some(t) = task {
+                println!("{} task", t.id);
+            }
         }
         Cmd::Comment { id, body, excerpt, file, link, tags, set } => {
             let f = forum(&cli.forum)?;
@@ -422,12 +461,17 @@ fn run(cli: Cli) -> Result<()> {
             f.create(&p)?;
             println!("{}", p.id);
         }
-        Cmd::Status { id, status } => {
+        Cmd::Status { id, status, body } => {
             let f = forum(&cli.forum)?;
             let mut p = f.read(&resolve_id(&f, &id)?)?;
             let s = Status::parse(&status).ok_or_else(|| anyhow!("unknown status {status}"))?;
             check_status(&p, s)?;
             p.status = Some(s);
+            if let Some(body) = body.filter(|b| !b.trim().is_empty()) {
+                let mut c = Post::comment(f.new_id(), p.id.clone(), author(cli.as_human, Some(&f)), body);
+                prepare(&f, &mut c);
+                f.create(&c)?;
+            }
             f.save(&p)?;
             println!("{} {s}", p.id);
         }

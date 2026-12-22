@@ -171,6 +171,48 @@ fn hook_on_a_glob() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A small forum shows all that holds at session start; a larger one doesn't.
+#[test]
+fn small_forum_is_shown_whole() {
+    let dir = std::env::temp_dir().join(format!("forumia-small-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    ok(&dir, &["init", "t"]);
+    let old = ok(&dir, &["new", "--tags", "decision", "-t", "Five retries", "-b", "Because."]);
+
+    // One command for a decision and the finished task it came from.
+    let o = forum(&dir, &["new", "--tags", "decision", "-t", "Three retries", "-b", "The lock\nshuts off.", "--supersedes", &old, "--task", "Limit retries"]);
+    assert!(o.status.success() && o.stderr.is_empty(), "{o:?}");
+    let both = String::from_utf8(o.stdout).unwrap();
+    let (new, task) = both.split_once('\n').unwrap();
+    let task = task.trim().strip_suffix(" task").unwrap();
+    assert!(ok(&dir, &["tracker"]).contains(&format!("done {task}")));
+    let shown = ok(&dir, &["show", new, task]);
+    assert!(shown.contains("# Three retries") && shown.contains("# Limit retries") && shown.contains(task), "{shown}");
+    assert!(!forum(&dir, &["new", "--tags", "task", "-t", "a", "-b", "", "--task", "b"]).status.success());
+
+    // Closing with a note.
+    let open = ok(&dir, &["new", "--tags", "task", "-t", "Later", "-b", ""]);
+    ok(&dir, &["status", &open, "done", "-b", "Turned out easy."]);
+    assert!(ok(&dir, &["show", &open]).contains("Turned out easy."));
+
+    let d = ok(&dir, &["digest"]);
+    assert!(d.contains("in full") && d.contains("Three retries") && d.contains("  shuts off."), "{d}");
+    assert!(!d.contains("Five retries") && !d.contains("Limit retries") && !d.contains("forum search <words>"), "{d}");
+
+    ok(&dir, &["new", "--tags", "finding", "-t", "Long one", "-b", &"word ".repeat(1300)]);
+    let d = ok(&dir, &["digest"]);
+    assert!(d.contains("Three retries") && d.contains("Long one") && !d.contains("shuts off."), "{d}");
+
+    for i in 0..29 {
+        ok(&dir, &["new", "--tags", "finding", "-t", &format!("Finding {i}"), "-b", ""]);
+    }
+    let d = ok(&dir, &["digest"]);
+    assert!(!d.contains("Three retries") && d.contains("forum search <words>"), "{d}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// `forum ... | head` closes the pipe early; that is not an error.
 #[test]
 fn closed_pipe_is_quiet() {

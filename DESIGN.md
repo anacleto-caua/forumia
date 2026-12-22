@@ -298,13 +298,14 @@ hook skips freeing the index before it exits.
 
 ```
 forum search <query> [--depth 0|1|2] [--json]
-forum show <id>                     an entry with its comments, compact
+forum show <id>...                  entries with their comments, compact
 forum about <path>[#Lx-y]           entries citing this code (= search file:…)
 forum new --title … [--tags task,x] [--to user] [--file path#L1-9]
-          [--link id|@sha] [--set field=value] [--supersedes id] < body
-                                    prints the new ID
+          [--link id|@sha] [--set field=value] [--supersedes id] [--task title] < body
+                                    prints the new ID; --task also writes
+                                    the finished task, linked
 forum comment <id> < body           a comment on an entry
-forum status <id> <status>
+forum status <id> <status> [-b note]
 forum supersede <old-id> <new-id>
 forum waiting [who]                 entries waiting on someone (default: user)
 forum tracker                       the overview
@@ -333,7 +334,9 @@ retry…`); `--json` gives full records.
   - `SessionStart`: at most about 10 lines: tasks in progress, the user's
     comments and entries since the last session, entries still waiting on the
     user, open questions. The user's new comments come first: they are what
-    Claude most needs to read.
+    Claude most needs to read. While the memory is small, also all that still
+    holds: with its text up to 6,000 characters, by title up to 30 entries.
+    That costs less than one search.
   - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.
   - `PostToolUse` on `Read|Edit|Write|Bash|PowerShell`: nothing when no entry

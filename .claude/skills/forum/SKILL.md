@@ -36,13 +36,15 @@ Optional fields: `title`, `tags`, `status`, `on`, `to`, `files`, `links`,
 
 ```sh
 forum search <query> [-d 0|1|2] [--json]   # forum help-query for the language
-forum show <id> [--json]                   # entry, comments, commits, link state
+forum show <id>... [--json]                # entries, comments, commits, link state
 forum about src/x.rs#L40                   # entries citing that code
 forum new -t "Title" --tags task,ui -b "What, and what done looks like"
 forum new -t "Keep 3 retries?" --tags question --to user --file src/pair.rs#L40-72
 forum new --tags decision -t "Use X" --supersedes <old> --link 7k3m9q --set area=sync < body.md
+forum new --tags decision -t "Use X" -b "Why" --file src/a.rs --task "Add X"  # and the finished task, linked
+forum new --tags task --status done -t "Fix Y"  # finished work with nothing to decide
 forum comment <id> -b "progress, a reason, an answer"
-forum status <id> doing|done|blocked|todo  # others: open|resolved
+forum status <id> doing|done|blocked|todo [-b "note"]  # others: open|resolved
 forum supersede <old> <new>
 forum waiting [who]                        # entries waiting on someone (default user)
 forum tags                                 # tags in use, with counts
@@ -60,9 +62,14 @@ forum migrate                              # rewrite an old-format forum
 
 ## Working
 
-- Search before deciding something: an old decision may already cover it.
-- Task work: set it `doing`, start each commit `7k3m9q: what changed`, then
-  `forum status <id> done`.
+- Search before deciding something: an old decision may already cover it. A
+  small forum lists all that holds at session start; then there is no need to.
+- Work done in one sitting: when it is finished, one `forum new ... --task`
+  (or `--tags task --status done`), then one commit `7k3m9q: what changed`
+  with the code and the entries. `forum new` checks its links; `forum check`
+  isn't needed after it.
+- Longer work: a task set `doing`, commits that start with its id, and
+  `forum status <id> done -b "note"` before the last commit.
 - Write an entry when the next session would want it: a decision with a reason
   someone could question, a bug's real cause, a measurement. Not every step.
 - Something only the user can decide: write it with `--to user`, carry on, and
