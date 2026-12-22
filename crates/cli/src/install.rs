@@ -19,8 +19,6 @@ const HOOKS: &[(&str, Option<&str>, &str)] = &[
 ];
 
 pub fn claude(f: &Forum) -> Result<()> {
-    let exe = std::env::current_exe()?;
-    let exe = forum_core::store::strip_verbatim(exe).to_string_lossy().replace('\\', "/");
     let claude_dir = f.root.join(".claude");
     std::fs::create_dir_all(&claude_dir)?;
 
@@ -37,7 +35,8 @@ pub fn claude(f: &Forum) -> Result<()> {
         let list = hooks.entry(*event).or_insert_with(|| json!([]));
         let list = list.as_array_mut().context("hook events must be arrays")?;
         let ours = format!(" hook {arg}");
-        // Drop handlers from an earlier install, then empty groups.
+        // Drop handlers from an earlier install (bare `forum` or a path to
+        // it), then empty groups.
         for group in list.iter_mut() {
             if let Some(hs) = group.get_mut("hooks").and_then(Value::as_array_mut) {
                 hs.retain(|h| !h["command"].as_str().is_some_and(|c| c.contains("forum") && c.ends_with(&ours)));
@@ -48,9 +47,11 @@ pub fn claude(f: &Forum) -> Result<()> {
         if let Some(m) = matcher {
             group.insert("matcher".into(), json!(m));
         }
+        // Bare `forum`, found on PATH: the settings are committed, so a path
+        // to this machine's binary would break the hooks in every clone.
         group.insert(
             "hooks".into(),
-            json!([{ "type": "command", "command": format!("\"{exe}\"{ours}"), "timeout": 10 }]),
+            json!([{ "type": "command", "command": format!("forum{ours}"), "timeout": 10 }]),
         );
         list.push(Value::Object(group));
     }
@@ -85,6 +86,6 @@ pub fn claude(f: &Forum) -> Result<()> {
     println!("  .claude/settings.json   hooks: SessionStart, PreToolUse(Bash), PostToolUse(Read|Edit|Write)");
     println!("  .claude/skills/forum    the forum skill");
     println!("  CLAUDE.md               forum section");
-    println!("hooks call {exe}; agents call `forum`, so keep it on PATH.");
+    println!("hooks and agents call `forum`, so keep it on PATH.");
     Ok(())
 }

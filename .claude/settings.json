@@ -25,7 +25,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook session-start",
+            "command": "forum hook session-start",
             "timeout": 10
           }
         ]
@@ -37,7 +37,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook pre-tool-use",
+            "command": "forum hook pre-tool-use",
             "timeout": 10
           }
         ]
@@ -49,7 +49,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook post-tool-use",
+            "command": "forum hook post-tool-use",
             "timeout": 10
           }
         ]
