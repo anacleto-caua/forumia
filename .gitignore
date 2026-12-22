@@ -1,0 +1,7 @@
+# Local Claude settings (personal, not shared)
+.claude/settings.local.json
+
+# Secrets
+.env
+.env.*
+!.env.example

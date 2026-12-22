@@ -1,0 +1,13 @@
+{
+  "model": "fable",
+  "fallbackModel": ["opus"],
+  "permissions": {
+    "allow": [
+      "Bash(git status*)",
+      "Bash(git diff*)",
+      "Bash(git log*)",
+      "Bash(git add *)",
+      "Bash(git commit *)"
+    ]
+  }
+}
