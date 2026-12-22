@@ -90,5 +90,5 @@ the CLI or the hooks. Rules the user set:
 
 Environment: `cargo` is not on PATH on this machine. In bash, prefix
 `export PATH="$USERPROFILE/.cargo/bin:$PATH"`; in PowerShell,
-`$env:PATH = "$env:USERPROFILE\.cargoin;$env:PATH"`. The path contains a
+`$env:PATH = "$env:USERPROFILE\.cargo\bin;$env:PATH"`. The path contains a
 `!`, so quote it.
