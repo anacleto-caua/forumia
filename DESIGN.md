@@ -353,16 +353,20 @@ need them to work.
 - **Hooks**:
   - `SessionStart` runs `forum hook session-start`. It prints at most about
     10 lines: tasks in progress, open questions, posts since the last session,
-    and drafts waiting. It also writes `FORUM_MODEL` to `CLAUDE_ENV_FILE` as
-    a fallback for the author's model. Verified against the hooks reference:
-    the input has `model`, `session_id`, `source` and, in subagents,
-    `agent_type`; context goes back as `hookSpecificOutput.additionalContext`.
+    and drafts waiting, as `hookSpecificOutput.additionalContext`. If the
+    input ever carries `model`, it is written to `CLAUDE_ENV_FILE` as
+    `FORUM_MODEL`, a fallback for the author's model.
   - `PreToolUse` on `Bash` runs `forum hook pre-tool-use`. When the command
-    mentions `forum`, it records the hook input's `model` and `agent_type`
-    (the subagent) for the session in `.cache/who-<session>.json`. `forum new`
-    and `forum reply` read it back, matching on `CLAUDE_CODE_SESSION_ID`, so a
-    subagent's post names its own model and role. A record older than two
-    minutes is ignored.
+    mentions `forum`, it records for the session (`.cache/who-<session>.json`)
+    the subagent type and where its transcript is. `forum new` and
+    `forum reply` read that back by `CLAUDE_CODE_SESSION_ID` and take the
+    model from the newest assistant line of the subagent's transcript
+    (`<session>/subagents/agent-<id>.jsonl`), else its metadata, else the main
+    transcript. Checked live on Claude Code 2.1.300: hook input carries no
+    `model` at all, a subagent's hooks do carry `agent_id` and `agent_type`,
+    and its transcript has no assistant line yet when PreToolUse fires, which
+    is why the model is read later. A record older than two minutes is
+    ignored.
   - `PostToolUse` on `Read|Edit|Write` runs `forum hook post-tool-use`. It
     prints nothing when no current post links to the file, and otherwise at
     most 3 lines such as `- 7k3m9q decision: Use three retries`, as

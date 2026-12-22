@@ -67,9 +67,19 @@ fn pre_tool_use(forum: &Forum, v: &Value) {
         return;
     }
     let Some(session) = v["session_id"].as_str() else { return };
+    // Hook input has no model in practice (Claude Code 2.1.300), and a
+    // subagent's transcript has no assistant line yet when this fires. So
+    // record where to look, and `who` reads the model when `forum` runs.
+    let main = v["transcript_path"].as_str().map(PathBuf::from);
+    let sub = match (&main, v["agent_id"].as_str()) {
+        (Some(m), Some(id)) => Some(m.with_extension("").join("subagents").join(format!("agent-{}", safe(id)))),
+        _ => None,
+    };
     let rec = json!({
         "model": v["model"].as_str(),
         "agent_type": v["agent_type"].as_str(),
+        "transcript": main,
+        "subagent": sub,
         "at": chrono::Utc::now().timestamp(),
     });
     let dir = forum.cache_dir();
@@ -77,12 +87,31 @@ fn pre_tool_use(forum: &Forum, v: &Value) {
     let _ = std::fs::write(dir.join(format!("who-{}.json", safe(session))), rec.to_string());
 }
 
+/// The model of the newest assistant message in a transcript (JSON lines),
+/// reading only the file's last 256 KB.
+fn last_model(path: &Path) -> Option<String> {
+    use std::io::{Seek, SeekFrom};
+    let mut f = std::fs::File::open(path).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(256 * 1024))).ok()?;
+    let mut buf = Vec::new();
+    f.read_to_end(&mut buf).ok()?;
+    let text = String::from_utf8_lossy(&buf);
+    text.lines().rev().filter(|l| l.contains("\"assistant\"")).find_map(|l| {
+        let v: Value = serde_json::from_str(l).ok()?;
+        let m = v["message"]["model"].as_str()?;
+        (!m.is_empty() && !m.starts_with('<')).then(|| m.to_string())
+    })
+}
+
 fn safe(s: &str) -> String {
     s.chars().filter(|c| c.is_ascii_alphanumeric() || *c == '-').take(64).collect()
 }
 
-/// The model and subagent recorded by `pre-tool-use` for this session, if
-/// recorded in the last two minutes.
+/// The model and subagent of whoever is running this `forum` command, from
+/// the record `pre-tool-use` wrote in the last two minutes. The model comes
+/// from the hook input if it had one, else the subagent's transcript, else
+/// the alias in the subagent's metadata, else the main transcript.
 pub fn who(forum: &Forum, session: &str) -> Option<(Option<String>, Option<String>)> {
     let text = std::fs::read_to_string(forum.cache_dir().join(format!("who-{}.json", safe(session)))).ok()?;
     let v: Value = serde_json::from_str(&text).ok()?;
@@ -90,7 +119,17 @@ pub fn who(forum: &Forum, session: &str) -> Option<(Option<String>, Option<Strin
     if chrono::Utc::now().timestamp() - at > 120 {
         return None;
     }
-    Some((v["model"].as_str().map(String::from), v["agent_type"].as_str().map(String::from)))
+    let path = |k: &str| v[k].as_str().map(PathBuf::from);
+    let model = v["model"].as_str().map(String::from).or_else(|| match path("subagent") {
+        Some(sub) => last_model(&sub.with_extension("jsonl"))
+            .or_else(|| {
+                let meta: Value = serde_json::from_str(&std::fs::read_to_string(sub.with_extension("meta.json")).ok()?).ok()?;
+                meta["model"].as_str().map(String::from)
+            })
+            .or_else(|| path("transcript").and_then(|m| last_model(&m))),
+        None => path("transcript").and_then(|m| last_model(&m)),
+    });
+    Some((model, v["agent_type"].as_str().map(String::from)))
 }
 
 fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
