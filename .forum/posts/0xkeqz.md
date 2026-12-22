@@ -4,7 +4,7 @@ title: 'Run one ten-session chain: notes against forumia, starting from an empty
 tags:
 - task
 - bench
-status: doing
+status: done
 author:
   kind: agent
   tool: claude-code

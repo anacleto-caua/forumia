@@ -11,6 +11,7 @@ Python glue around Harbor, apart from the product.
 - `usage.py`: makes `forumia-usage.jsonl` and `.md` from those logs, and checks them against each other
 - `check_log.py`: the gate for that log: a scripted session, and broken logs that must be noticed
 - `run.py`: runs a batch (**spends subscription usage**)
+- `chain.py`, `projects/vetbook.py`: benchmark B, ten sessions that build on each other (`check` is its gate, `run` **spends usage**)
 - `record.py`: works out `runs/attempts.jsonl` from the raw files
 
 Setup: `python -m venv .venv`, `pip install harbor==0.31.0` in it; build

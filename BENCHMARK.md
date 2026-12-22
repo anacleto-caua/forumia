@@ -1,8 +1,8 @@
 # forumia: benchmark plan
 
-Status: plan, nothing built or run yet. Rewritten after a review (kpbs38,
-bmq3b8): it now starts with a small decision-trap test instead of replaying a
-public repo's history, and every attempt saves all the data it can.
+Status: the pilot, a second round with longer records and one ten-session chain
+(benchmark B) have run; results are in the forum under the tag `bench`. The full
+run of 160 attempts is dropped for now (n4ntry).
 
 The question: **does Claude respect what a project already settled better with
 forumia than without it, and at what cost?** Fixing more bugs would be a
