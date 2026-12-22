@@ -15,6 +15,16 @@
     { view: "review", label: "Review", key: "R" },
   ] as const;
 
+  async function removeForum(name: string) {
+    if (!confirm(`Remove ${name} from the workspace? Its .forum folder is not touched.`)) return;
+    try {
+      await api.workspaceRemove(name);
+      await refreshForums();
+    } catch (e) {
+      fail(e);
+    }
+  }
+
   async function addForum() {
     const dir = await open({ directory: true, title: "Folder with a .forum, or one to start a forum in" });
     if (typeof dir !== "string") return;
@@ -55,10 +65,13 @@
   <div class="head">Forums <button class="ghost mini" title="Add a forum" onclick={addForum}>+</button></div>
   <div class="group">
     {#each app.forums as f}
-      <button class="item" title={f.root} onclick={() => toggleTerm(`forum:${f.name}`)}>
-        <span class="name">{f.name}</span>
-        <span class="muted mono">{f.posts}</span>
-      </button>
+      <div class="forum">
+        <button class="item" title={f.root} onclick={() => toggleTerm(`forum:${f.name}`)}>
+          <span class="name">{f.name}</span>
+          <span class="muted mono">{f.posts}</span>
+        </button>
+        <button class="ghost mini drop" title="Remove from the workspace (the forum's files stay)" onclick={() => removeForum(f.name)}>×</button>
+      </div>
       {#if f.errors.length}
         <div class="err" title={f.errors.map((e) => e.join(": ")).join("\n")}>{f.errors.length} broken post files</div>
       {/if}
@@ -169,6 +182,17 @@
   .mini {
     padding: 0 6px;
     line-height: 18px;
+  }
+  .forum {
+    display: flex;
+    align-items: center;
+  }
+  .drop {
+    visibility: hidden;
+    color: var(--muted);
+  }
+  .forum:hover .drop {
+    visibility: visible;
   }
   .saved {
     display: flex;

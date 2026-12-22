@@ -31,6 +31,22 @@
   const lines = $derived(app.side?.type === "file" ? app.side.lines ?? null : null);
   const shown = $derived(file ? (tab === "now" ? file.head_text : file.text) : null);
 
+  // Drawing tens of thousands of lines at once freezes the panel; show the
+  // first few thousand until asked for the rest.
+  const LIMIT = 3000;
+  let all = $state(false);
+  $effect(() => {
+    void app.side;
+    all = false;
+  });
+  function cap(text: string): string[] {
+    const ls = text.split("\n");
+    return all || ls.length <= LIMIT ? ls : ls.slice(0, LIMIT);
+  }
+  function longer(text: string | null | undefined) {
+    return !all && !!text && text.split("\n").length > LIMIT;
+  }
+
   function diffClass(l: string) {
     if (l.startsWith("+++") || l.startsWith("---")) return "meta";
     if (l.startsWith("+")) return "add";
@@ -63,11 +79,14 @@
       {#if !file.head_text && !file.gone && !file.diff}<span class="muted small">unchanged at HEAD</span>{/if}
     </div>
     {#if tab === "diff" && file.diff}
-      <pre class="code diff">{#each file.diff.split("\n") as l}<div class={diffClass(l)}>{l || " "}</div>{/each}</pre>
+      <pre class="code diff">{#each cap(file.diff) as l}<div class={diffClass(l)}>{l || " "}</div>{/each}</pre>
     {:else if shown != null}
-      <pre class="code">{#each shown.split("\n") as l, i}<div class={[{ hl: tab === "then" && lines && i + 1 >= lines[0] && i + 1 <= lines[1] }]}><span class="ln">{i + 1}</span>{l || " "}</div>{/each}</pre>
+      <pre class="code">{#each cap(shown) as l, i}<div class={[{ hl: tab === "then" && lines && i + 1 >= lines[0] && i + 1 <= lines[1] }]}><span class="ln">{i + 1}</span>{l || " "}</div>{/each}</pre>
     {:else}
       <div class="muted pad">The file isn't in that commit.</div>
+    {/if}
+    {#if longer(tab === "diff" ? file.diff : shown)}
+      <button class="ghost more" onclick={() => (all = true)}>show all lines</button>
     {/if}
   {:else if commit}
     <div class="commit-head">
@@ -75,8 +94,9 @@
       <div class="muted small">{commit.author} · {new Date(commit.time * 1000).toLocaleString()} · <span class="mono">{commit.sha.slice(0, 12)}</span></div>
       {#if commit.body}<pre class="body">{commit.body}</pre>{/if}
     </div>
-    <pre class="code diff">{#each commit.patch.split("\n") as l}<div class={diffClass(l)}>{l || " "}</div>{/each}</pre>
-    {#if commit.truncated}<div class="muted pad">(patch truncated)</div>{/if}
+    <pre class="code diff">{#each cap(commit.patch) as l}<div class={diffClass(l)}>{l || " "}</div>{/each}</pre>
+    {#if longer(commit.patch)}<button class="ghost more" onclick={() => (all = true)}>show all lines</button>{/if}
+    {#if commit.truncated}<div class="muted pad">(patch truncated at 400 KB)</div>{/if}
   {:else}
     <div class="muted pad">Loading…</div>
   {/if}
@@ -183,6 +203,10 @@
   }
   .pad {
     padding: 16px;
+  }
+  .more {
+    margin: 6px 12px 12px;
+    align-self: flex-start;
   }
   .err {
     padding: 16px;

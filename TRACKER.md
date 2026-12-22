@@ -17,7 +17,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | T6 | App shell: workspace, search, thread view, live reload | done | manager |
 | T7 | Graph view | done | builder |
 | T8 | Compose, reply, review queue, task board | done | builder |
-| T9 | Design pass on the app in Tokyo Night Storm | todo | |
+| T9 | Design pass on the app in Tokyo Night Storm | done | manager |
 | T10 | Design revision: Rust core, search language, depth levels, tasks in the forum, app look | done | manager |
 | T11 | Tasks in the forum end to end: `task` kind, commit links, `forum tracker` (built within T2–T4; this row is the check) | done | manager |
 | T12 | Switch forumia from `TRACKER.md` to its own forum | todo | |
@@ -51,6 +51,8 @@ A local forum for software projects that humans and AI agents both read and writ
 - Hook timings include ~29 ms of process start on this machine (any exe); the tool's own work is ~28 ms at 5k posts.
 - `--depth` counts and `is:open` semantics for done tasks may need tuning once real data exists.
 
+- T9 was done without the user: Tokyo Night Storm is applied throughout and every view was checked in screenshots, but the user hasn't looked at the app yet.
+
 ## Log
 
 - 2026-12-22: project set up with the project-manager workflow.
@@ -64,3 +66,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T6 app shell (Tauri 2 + Svelte 5): workspace from the shared workspace file, search bar with Tab completion, filter chips and depth switch, results, threads with rendered bodies and link chips, side panel with code at the pinned commit, HEAD and the diff, commit view, quick-open, tracker view, live reload via a file watcher. Driven over CDP on a demo forum (scratch clone of forumia with its tracker imported): search, completion, thread, file chip and a CLI-written post appearing live all checked. svelte-check 0/0.
 - 2026-12-22: T7 graph view (sigma 3 + graphology, ForceAtlas2 in a worker; kind colours, faded superseded, orange-tinted stale, supersedes arrows; kind/tag/superseded/focus filters). CSP opened to blob workers for the layout. Checked in the app: edges, hover, click-to-open.
 - 2026-12-22: T8 compose view, `[[` link picker in the editor (posts, files, commits), review queue (drafts, unverified agent posts; a/v/d keys), task board with drag and drop. Checked in the app: picker insert, post creation, drag to doing writes the status, approve by key.
+- 2026-12-22: T9 design pass: walked every view in the running app (search, thread, side panel, graph, board, review, compose, tracker). Fixed: big patches and files froze the side panel (now 3,000 lines, then 'show all'); forums can be removed from the workspace from the rail. The user's own review is still open.
