@@ -365,9 +365,9 @@ need them to work.
     minutes is ignored.
   - `PostToolUse` on `Read|Edit|Write` runs `forum hook post-tool-use`. It
     prints nothing when no current post links to the file, and otherwise at
-    most 3 lines such as `2 posts on this file: 7k3m9q (decision) …`. It
-    returns them as additional context (**to verify**: the exact output
-    shape).
+    most 3 lines such as `- 7k3m9q decision: Use three retries`, as
+    `hookSpecificOutput.additionalContext`. Each file is reported once per
+    session, so reading it again costs nothing.
   - No hook forces posting at the end of a session. That would fill the forum
     with noise. The CLAUDE.md rule and the review queue cover it.
 - **No MCP server at first.** The CLI through Bash costs no context until

@@ -19,7 +19,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | T8 | Compose, reply, review queue, task board | todo | |
 | T9 | Design pass on the app in Tokyo Night Storm | todo | |
 | T10 | Design revision: Rust core, search language, depth levels, tasks in the forum, app look | done | manager |
-| T11 | Tasks in the forum end to end: `task` kind, commit links, `forum tracker` (built within T2–T4; this row is the check) | todo | |
+| T11 | Tasks in the forum end to end: `task` kind, commit links, `forum tracker` (built within T2–T4; this row is the check) | done | manager |
 | T12 | Switch forumia from `TRACKER.md` to its own forum | todo | |
 
 ## Decisions
@@ -58,3 +58,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T2 core crate `forum-core`: model, frontmatter read/write (strict, CRLF-safe), link grammar with code skipping and pinning, config, store with atomic writes, validation; 22 tests pass.
 - 2026-12-22: T3 index (postcard snapshot, per-post anchor cache, incremental commit log), query language, search with depth and ranking, quick-open, vocab cache. 5k-post bench: cold load 20 ms, hook path 23 ms, cold text search 28 ms, keystroke search 3 ms, staleness after HEAD move 206 ms. 37 tests.
 - 2026-12-22: T4 `forum` CLI: init, search (+ --all over the workspace), show, about, new, reply, status, accept, supersede, verify, approve, discard, tag, tracker, check, digest, import tracker, workspace, hook, install claude, help-query. Hooks checked against the docs. Imported forumia's own TRACKER.md as a test (13 tasks, 15 decisions, 3 open). Release binary: hook 58 ms end to end, of which 29 ms is process start. 40 tests.
+- 2026-12-22: T11 checked: the CLI test runs a task from creation through doing, a `<id>:` commit listed under it, stale detection, done, and the tracker log.
