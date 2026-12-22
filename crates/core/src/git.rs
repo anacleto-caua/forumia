@@ -7,6 +7,20 @@ use std::process::Command;
 
 pub use gix::ObjectId;
 
+/// A `git` process that opens no console window on Windows. The app is a GUI
+/// process, so a plain spawn would flash a console and wait on it.
+pub fn command() -> Command {
+    #[allow(unused_mut)]
+    let mut c = Command::new("git");
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        c.creation_flags(CREATE_NO_WINDOW);
+    }
+    c
+}
+
 pub struct Git {
     repo: gix::Repository,
     /// The forum root relative to the repo's work tree, with a trailing `/`,
@@ -98,7 +112,7 @@ impl Git {
 
     /// Where `path` went between `from` and HEAD, if git sees a rename.
     pub fn renamed(&self, from: ObjectId, path: &str) -> Option<String> {
-        let out = Command::new("git")
+        let out = command()
             .arg("-C")
             .arg(&self.workdir)
             .args(["diff", "--name-status", "-M", "-z"])

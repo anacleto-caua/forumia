@@ -5,10 +5,24 @@ use crate::links;
 use crate::model::Author;
 use crate::store::Forum;
 
-/// The human at this machine, from git config (or the OS user name).
+/// The human at this machine, from git config (or the OS user name). Read
+/// once per folder and cached: the app calls this on every verify and reply.
 pub fn human_author(dir: &std::path::Path) -> Author {
+    use std::collections::HashMap;
+    use std::sync::{Mutex, OnceLock};
+    static CACHE: OnceLock<Mutex<HashMap<std::path::PathBuf, Author>>> = OnceLock::new();
+    let cache = CACHE.get_or_init(Default::default);
+    if let Some(a) = cache.lock().unwrap().get(dir) {
+        return a.clone();
+    }
+    let a = read_human_author(dir);
+    cache.lock().unwrap().insert(dir.to_path_buf(), a.clone());
+    a
+}
+
+fn read_human_author(dir: &std::path::Path) -> Author {
     let git = |k: &str| {
-        std::process::Command::new("git")
+        crate::git::command()
             .arg("-C")
             .arg(dir)
             .args(["config", k])
