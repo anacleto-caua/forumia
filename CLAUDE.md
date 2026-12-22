@@ -104,7 +104,9 @@ This repo keeps its tasks, decisions and reasoning in `.forum/`, read and
 written with the `forum` command (see the `forum` skill).
 
 - `forum` is not installed globally: here it is this repo's own build,
-  `./target/release/forum.exe` (`cargo build --release -p forum-cli`). Read
+  `./target/release/forum.exe`. Build it yourself (`cargo build --release -p
+  forum-cli`) whenever it is missing or the CLI changed; never ask the user
+  to. Read
   every `forum ...` in these docs as that path. Don't re-run `forum install
   claude` here; it would point the hooks back at a bare `forum`.
 
