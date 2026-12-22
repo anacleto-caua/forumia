@@ -296,9 +296,10 @@ fn filter_matches(index: &Index, e: &Entry, f: &Filter, globs: &Globs, linked: &
 
 fn file_matches(index: &Index, e: &Entry, m: &FileMatch, globs: &Globs) -> bool {
     let glob = globs.iter().find(|(p, _)| *p == m.path).map(|(_, g)| g);
+    let dir = m.path.trim_end_matches('/');
     let path_ok = |path: &str| match &glob {
         Some(g) => g.is_match(path),
-        None => path == m.path || path.starts_with(&format!("{}/", m.path.trim_end_matches('/'))),
+        None => path == m.path || path.strip_prefix(dir).is_some_and(|rest| rest.starts_with('/')),
     };
     let this = index.name();
     e.links().enumerate().any(|(i, l)| {

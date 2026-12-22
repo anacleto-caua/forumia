@@ -167,6 +167,9 @@ fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
     if r.hidden_stale > 0 {
         lines.push(format!("- +{} stale (`forum about {rel} --depth 1`)", r.hidden_stale));
     }
+    // The process ends right after; freeing every entry would cost more
+    // than the lookup did.
+    std::mem::forget(index);
     Some(lines.join("\n"))
 }
 

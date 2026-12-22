@@ -178,6 +178,9 @@ enum InstallCmd {
 
 pub const QUERY_HELP: &str = include_str!("../../../claude/query.md");
 
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 fn main() {
     let cli = Cli::parse();
     if let Err(e) = run(cli) {

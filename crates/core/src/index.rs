@@ -17,6 +17,7 @@ use crate::store::{FileStamp, Forum};
 use crate::text;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
+use rustc_hash::FxHashMap;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -132,7 +133,7 @@ pub struct Vocab {
 pub struct Index {
     pub forum: Forum,
     pub entries: Vec<Entry>,
-    pub by_id: HashMap<String, usize>,
+    pub by_id: FxHashMap<String, usize>,
     /// Post files that failed to parse: (id, message).
     pub errors: Vec<(String, String)>,
     pub head: Option<String>,
@@ -440,7 +441,7 @@ impl Index {
         }
         let mut index = Index {
             forum,
-            by_id: HashMap::new(),
+            by_id: FxHashMap::default(),
             entries,
             errors,
             head,
@@ -489,31 +490,29 @@ impl Index {
                 cur = parent[p];
                 steps += 1;
             }
-            let sup = e[i].post.supersedes.clone();
-            let id = e[i].post.id.clone();
-            for s in sup {
-                if let Some(&j) = self.by_id.get(&s) {
-                    e[j].superseded_by.push(id.clone());
+            for k in 0..e[i].post.supersedes.len() {
+                if let Some(&j) = self.by_id.get(&e[i].post.supersedes[k]) {
+                    let id = e[i].post.id.clone();
+                    e[j].superseded_by.push(id);
                 }
             }
-            let targets: Vec<usize> = e[i]
-                .links()
-                .filter(|l| l.is_local(&name))
-                .filter_map(|l| match &l.target {
-                    Target::Post(id) => self.by_id.get(id).copied(),
-                    _ => None,
-                })
-                .collect();
-            for j in targets {
-                if j != i && !e[j].incoming.contains(&i) {
-                    e[j].incoming.push(i);
+            for k in 0..e[i].post.links.len() {
+                let l = &e[i].post.links[k];
+                let Target::Post(id) = &l.target else { continue };
+                if !l.is_local(&name) {
+                    continue;
+                }
+                if let Some(&j) = self.by_id.get(id) {
+                    if j != i && !e[j].incoming.contains(&i) {
+                        e[j].incoming.push(i);
+                    }
                 }
             }
         }
         // Waiting: no comment anywhere under the entry by the one it is
         // addressed to.
         for i in 0..n {
-            let Some(to) = e[i].post.to.clone() else { continue };
+            let Some(to) = e[i].post.to.as_deref() else { continue };
             if !e[i].post.is_open() {
                 continue;
             }
@@ -533,26 +532,29 @@ impl Index {
             e[i].waiting = !answered;
         }
         // Newer siblings: for each (label, tag), the newest entry's time.
-        let mut newest: HashMap<(String, String), DateTime<Utc>> = HashMap::new();
-        for x in e.iter().filter(|x| x.post.is_root()) {
-            for t in &x.post.tags {
-                let v = newest.entry((x.post.label().to_string(), t.clone())).or_insert(x.post.created);
-                if x.post.created > *v {
-                    *v = x.post.created;
+        // Keys borrow from the entries; nothing is allocated per tag.
+        let flags: Vec<bool> = {
+            let mut newest: FxHashMap<(&str, &str), DateTime<Utc>> = FxHashMap::default();
+            for x in e.iter().filter(|x| x.post.is_root()) {
+                let label = x.post.label();
+                for t in &x.post.tags {
+                    let v = newest.entry((label, t.as_str())).or_insert(x.post.created);
+                    if x.post.created > *v {
+                        *v = x.post.created;
+                    }
                 }
             }
-        }
-        let flags: Vec<bool> = e
-            .iter()
-            .map(|x| {
-                x.post.is_root()
-                    && x.post.tags.iter().any(|t| {
-                        newest
-                            .get(&(x.post.label().to_string(), t.clone()))
-                            .is_some_and(|n| *n > x.post.created)
-                    })
-            })
-            .collect();
+            e.iter()
+                .map(|x| {
+                    let label = x.post.label();
+                    x.post.is_root()
+                        && x.post
+                            .tags
+                            .iter()
+                            .any(|t| newest.get(&(label, t.as_str())).is_some_and(|n| *n > x.post.created))
+                })
+                .collect()
+        };
         for (x, f) in e.iter_mut().zip(flags) {
             x.newer_sibling = f;
         }

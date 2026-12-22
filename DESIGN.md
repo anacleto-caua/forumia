@@ -271,7 +271,11 @@ forumia/
 
 Tested on 5,000 generated entries (`cargo run --release -p forum-core
 --example bench`). These are the tool's own time; starting a process on this
-machine adds about 29 ms.
+machine adds about 29 ms. The bench measures in-process and leaves out what a
+real run adds (reading the cache cold, freeing memory at exit), so the hook
+path is also timed as a process against `forum --version`. Loading the index
+makes about 75k small allocations, so the binaries use `mimalloc`, and the
+hook skips freeing the index before it exits.
 
 | Path | Budget |
 | --- | --- |

@@ -14,7 +14,11 @@ serde_norway = "0.9"
 fastrand = "2"
 gix = { version = ">=0.66, <1", default-features = false, features = ["revision", "sha1"] }
 imara-diff = "0.1"
+rustc-hash = "2"
 postcard = { version = "1", features = ["use-std"] }
 globset = { version = "0.4", default-features = false }
 nucleo-matcher = "0.3"
 pulldown-cmark = { version = "0.13", default-features = false, features = ["html"] }
+
+[dev-dependencies]
+mimalloc.workspace = true

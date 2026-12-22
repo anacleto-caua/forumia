@@ -2,6 +2,10 @@
 //! repo, three code links each, a third of them comments. Run with
 //! `cargo run --release -p forum-core --example bench [posts]`.
 
+// The same allocator as the `forum` binary and the app, so the times match theirs.
+#[global_allocator]
+static GLOBAL: mimalloc::MiMalloc = mimalloc::MiMalloc;
+
 use forum_core::index::Index;
 use forum_core::frontmatter::absorb_mentions;
 use forum_core::model::{Author, Post, Value};
