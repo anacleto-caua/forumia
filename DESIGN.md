@@ -1,7 +1,7 @@
 # forumia: design
 
-Status: built through T4 (core and CLI). Hook behaviour was checked against
-the Claude Code hooks reference.
+Status: built (T0–T12). forumia records itself in its own `.forum/`. Hook
+behaviour was checked live on Claude Code 2.1.300.
 
 ## 1. What it is
 
@@ -409,11 +409,10 @@ forum instead of `TRACKER.md`. That rework is the user's.
   - `Enter` open
   - `b` board
   - `g` graph
-  - `r` reply
+  - `t` tracker
+  - `R` review queue (there: `a` approve, `v` verify, `d` discard)
   - `n` new post
-  - `v` verify
-  - `s` supersede
-  - `1`–`4` set a task's status
+  - in a thread: `r` reply, `s` supersede, `1`–`4` set the status
 - **Views**:
   - Search.
   - Thread: replies, and for a task its commits.
