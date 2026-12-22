@@ -1,5 +1,11 @@
 {
-  "model": "fable",
+  "model": "opus",
+  "effortLevel": "medium",
+  "modelSettings": {
+    "claude-opus-5-5": {
+      "effortLevel": "medium"
+    }
+  },
   "fallbackModel": [
     "opus"
   ],
