@@ -126,11 +126,7 @@ enum Cmd {
         cmd: TagCmd,
     },
     /// Print the overview (goal, tasks, decisions, open, log).
-    Tracker {
-        /// Also write it to TRACKER.md beside .forum/.
-        #[arg(long)]
-        write: bool,
-    },
+    Tracker,
     /// Check every post: format, references, links, staleness.
     Check {
         /// Pin unpinned file links to HEAD.
@@ -423,16 +419,9 @@ fn run(cli: Cli) -> Result<()> {
                 }
             }
         }
-        Cmd::Tracker { write } => {
+        Cmd::Tracker => {
             let index = Index::load(forum(&cli.forum)?)?;
-            let text = forum_core::tracker::render(&index, 60);
-            if write {
-                let path = index.forum.root.join("TRACKER.md");
-                std::fs::write(&path, &text).with_context(|| format!("writing {}", path.display()))?;
-                println!("wrote {}", path.display());
-            } else {
-                print!("{text}");
-            }
+            print!("{}", forum_core::tracker::render(&index, 60));
         }
         Cmd::Check { fix } => check(&forum(&cli.forum)?, fix)?,
         Cmd::Digest => {

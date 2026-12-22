@@ -5,7 +5,7 @@ title: forum install claude writes the absolute path of forum.exe into the commi
 tags:
 - claude
 - cli
-status: open
+status: resolved
 verified:
   by: Cauã Anacleto
   at: 2026-12-22T15:19:15Z

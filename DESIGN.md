@@ -243,8 +243,7 @@ the same files, the same query language and the same commands.
   - open questions
   - a dated log
 
-  It can also write that overview to `TRACKER.md` for readers without the
-  tool. That file is generated and never edited by hand.
+  It only prints: no tool writes a `TRACKER.md` (decision 7fqshy).
 - **Commit convention**: `<task id>: <what changed>`, for example
   `7k3m9q: add query parser`. This replaces `T<n>: …`.
 - **`forum import tracker <file>`** turns an existing `TRACKER.md` into posts,
@@ -320,7 +319,7 @@ forum reply <id> < body
 forum status <id> <status>          e.g. forum status 7k3m9q doing
 forum accept <question-id> <answer-id>
 forum supersede <old-id> <new-id>
-forum tracker [--write]             the overview; --write regenerates TRACKER.md
+forum tracker                       the overview (goal, tasks, decisions, open, log)
 forum check                         format, broken links, stale report
 forum digest                        what's new for an agent starting a session
 forum import tracker <file>
