@@ -1,13 +1,53 @@
 {
   "model": "fable",
-  "fallbackModel": ["opus"],
+  "fallbackModel": [
+    "opus"
+  ],
   "permissions": {
     "allow": [
       "Bash(git status*)",
       "Bash(git diff*)",
       "Bash(git log*)",
       "Bash(git add *)",
-      "Bash(git commit *)"
+      "Bash(git commit *)",
+      "Bash(forum *)"
+    ]
+  },
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook session-start",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook pre-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Read|Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"C:/Users/Anacleto/.local/bin/forum.exe\" hook post-tool-use",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
