@@ -1,9 +1,10 @@
-//! Speed check for DESIGN.md §7: 5,000 generated posts in a temporary git
-//! repo, three file links each. Run with
+//! Speed check for DESIGN.md §7: 5,000 generated entries in a temporary git
+//! repo, three code links each, a third of them comments. Run with
 //! `cargo run --release -p forum-core --example bench [posts]`.
 
 use forum_core::index::Index;
-use forum_core::model::{Author, Kind, Post};
+use forum_core::frontmatter::absorb_mentions;
+use forum_core::model::{Author, Post, Value};
 use forum_core::search::{self, Options};
 use forum_core::{query, Forum};
 use std::path::Path;
@@ -53,12 +54,10 @@ fn main() {
     git(&dir, &["commit", "-qm", "init"]);
     let sha = git(&dir, &["rev-parse", "--short=10", "HEAD"]);
 
-    let mut forum = Forum::init(&dir, "bench").unwrap();
-    forum.config.tags = (0..20).map(|i| format!("t{i}")).collect();
-    forum.save_config().unwrap();
+    let forum = Forum::init(&dir, "bench").unwrap();
 
     let mut r = fastrand::Rng::with_seed(7);
-    let kinds = [Kind::Task, Kind::Question, Kind::Decision, Kind::Finding, Kind::Note];
+    let kinds = ["task", "question", "decision", "finding", "note"];
     let mut roots: Vec<String> = Vec::new();
     time(&format!("write {n} posts"), || {
         for i in 0..n {
@@ -70,15 +69,20 @@ fn main() {
                 })
                 .collect();
             let body = format!("{}\n\n{links}\n\n{}", sentence(&mut r, 60), sentence(&mut r, 60));
-            let post = if i % 3 == 2 && !roots.is_empty() {
+            let mut post = if i % 3 == 2 && !roots.is_empty() {
                 let t = roots[r.usize(..roots.len())].clone();
-                Post::new_reply(forum.new_id(), Kind::Reply, t, None, Author::agent("claude-code", "opus"), body)
+                Post::comment(forum.new_id(), t, Author::agent("claude-code", "opus"), body)
             } else {
-                let tags = vec![format!("t{}", r.usize(..20))];
-                let p = Post::new_root(forum.new_id(), kinds[r.usize(..5)], sentence(&mut r, 6), tags, Author::human("B", None), body);
+                let tags = vec![kinds[r.usize(..5)].to_string(), format!("t{}", r.usize(..20))];
+                let mut p = Post::new(forum.new_id(), Some(sentence(&mut r, 6)), tags, Author::human("B", None), body);
+                if i % 7 == 0 {
+                    p.to = Some("user".into());
+                }
+                p.fields = vec![("priority".into(), Value::Str(["low", "high"][r.usize(..2)].into()))];
                 roots.push(p.id.clone());
                 p
             };
+            absorb_mentions(&mut post);
             forum.create(&post).unwrap();
         }
     });
@@ -98,7 +102,16 @@ fn main() {
         let q = query::parse(q).unwrap();
         search::search(&[&index], &q, &opts).hits.len()
     };
-    for q in ["pairing", "pairing timeout", "handshke protocl", "tag:t3 kind:task", "file:src/m7.rs#L50", "file:src/m1*.rs created:<30d"] {
+    for q in [
+        "pairing",
+        "pairing timeout",
+        "handshke protocl",
+        "tag:t3 tag:task",
+        "file:src/m7.rs#L50",
+        "file:src/m1*.rs created:<30d",
+        "is:waiting to:user",
+        "priority:high tag:t3",
+    ] {
         let hits = time(&format!("search {q:?}"), || run(q));
         println!("{:<48} {hits} hits", "");
     }

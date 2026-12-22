@@ -48,6 +48,20 @@ pub struct BadLink {
 }
 
 impl Link {
+    /// A link in a front-matter field: no label, no place in a body.
+    pub fn field(forum: Option<String>, target: Target) -> Self {
+        Link { forum, target, label: None, span: 0..0 }
+    }
+
+    /// The link as a front-matter field writes it: `7k3m9q`, `@a1b2c3d`,
+    /// `src/a.rs#L4-9@a1b2c3d`, with a `forum:` prefix when it has one.
+    pub fn to_ref(&self) -> String {
+        match &self.forum {
+            Some(f) => format!("{f}:{}", self.target),
+            None => self.target.to_string(),
+        }
+    }
+
     pub fn is_post(&self) -> bool {
         matches!(self.target, Target::Post(_))
     }
@@ -163,6 +177,15 @@ pub fn parse_inner(inner: &str) -> Result<(Option<String>, Target, Option<String
         return Err("not a post id, commit or repo-relative file path");
     }
     Ok((forum, Target::File { path: path.to_string(), lines, sha }, label))
+}
+
+/// Parse a link as front-matter fields write it, without `[[ ]]` or label.
+pub fn parse_ref(s: &str) -> Result<Link, &'static str> {
+    if s.contains('|') {
+        return Err("a link field has no label");
+    }
+    let (forum, target, _) = parse_inner(s)?;
+    Ok(Link::field(forum, target))
 }
 
 /// Byte ranges of the body that are code, where `[[` is not a link.
@@ -342,6 +365,14 @@ mod tests {
         assert!(bad.is_empty());
         assert_eq!(links.len(), 1);
         assert_eq!(links[0].target, Target::Post("2b3c4d".into()));
+    }
+
+    #[test]
+    fn field_refs_round_trip() {
+        for s in ["7k3m9q", "@a1b2c3d", "src/a.rs#L4-9@a1b2c3d", "around:7k3m9q"] {
+            assert_eq!(parse_ref(s).unwrap().to_ref(), s);
+        }
+        assert!(parse_ref("7k3m9q|x").is_err());
     }
 
     #[test]

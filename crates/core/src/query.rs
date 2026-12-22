@@ -5,7 +5,7 @@
 //! See DESIGN.md §5 for the full list.
 
 use crate::error::{Error, Result};
-use crate::model::{Kind, Status};
+use crate::model::Status;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, TimeZone, Utc};
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -35,7 +35,6 @@ pub enum Sort {
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Filter {
-    Kind(Vec<Kind>),
     Tag(Vec<String>),
     Status(Vec<Status>),
     Author(Vec<String>),
@@ -44,23 +43,30 @@ pub enum Filter {
     Active(Vec<DateRange>),
     File(Vec<FileMatch>),
     Commit(Vec<String>),
-    /// Posts that link to one of these posts.
+    /// Entries that link to one of these entries.
     Links(Vec<String>),
-    /// Posts that one of these posts links to.
+    /// Entries that one of these entries links to.
     Linked(Vec<String>),
     Has(Vec<Has>),
     Is(Vec<Is>),
-    Thread(Vec<String>),
+    /// Comments on one of these entries.
+    On(Vec<String>),
+    /// Entries addressed to one of these.
+    To(Vec<String>),
     Forum(Vec<String>),
+    /// A field of the repo's own: its name, and values (any matches).
+    Field(String, Vec<String>),
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Has {
     Links,
     File,
     Commit,
-    Answer,
+    Comments,
     Commits,
+    /// A field of the repo's own.
+    Field(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -68,11 +74,10 @@ pub enum Is {
     Stale,
     Superseded,
     Gone,
-    Draft,
-    Verified,
+    Waiting,
     Open,
     Root,
-    Reply,
+    Comment,
 }
 
 /// Half-open time range; `None` ends are unbounded.
@@ -104,8 +109,8 @@ impl FileMatch {
 }
 
 const KEYS: &[&str] = &[
-    "kind", "tag", "status", "author", "model", "created", "active", "file", "commit", "links", "linked",
-    "has", "is", "thread", "forum", "depth", "sort",
+    "tag", "status", "author", "model", "created", "active", "file", "commit", "links", "linked", "has", "is",
+    "on", "to", "forum", "depth", "sort",
 ];
 
 /// Split into terms, keeping quoted text together.
@@ -168,6 +173,20 @@ pub fn parse_at(input: &str, now: DateTime<Utc>) -> Result<Query> {
             }
             continue;
         }
+        // `name:value` with a name that is not a filter is a field of the
+        // repo's own (`priority:high`).
+        let field = text
+            .split_once(':')
+            .filter(|(k, v)| !KEYS.contains(k) && crate::validate::valid_field_name(k) && !v.is_empty());
+        if let Some((k, v)) = field {
+            let has = |x: &str| crate::model::KNOWN_FIELDS.contains(&x) || crate::model::LEGACY_FIELDS.contains(&x);
+            if has(k) {
+                return Err(Error::Query(format!("{k}: is not a filter; see the forum skill for the list")));
+            }
+            let values = v.split(',').filter(|x| !x.is_empty()).map(str::to_lowercase).collect();
+            q.filters.push(Term { negated, value: Filter::Field(k.to_string(), values) });
+            continue;
+        }
         let Some((key, value)) = text.split_once(':').filter(|(k, _)| KEYS.contains(k)) else {
             // Split words the way post text is split, so `quick-open` finds
             // "quick open" and `PairTimeout` finds the identifier.
@@ -204,11 +223,6 @@ pub fn parse_at(input: &str, now: DateTime<Utc>) -> Result<Query> {
         }
         let values: Vec<&str> = value.split(',').filter(|v| !v.is_empty()).collect();
         let filter = match key {
-            "kind" => Filter::Kind(each(&values, |v| {
-                Kind::parse(v).ok_or_else(|| {
-                    format!("unknown kind {v:?}; kinds are task, question, decision, finding, note, answer, reply")
-                })
-            })?),
             "status" => Filter::Status(each(&values, |v| {
                 Status::parse(v).ok_or_else(|| {
                     format!("unknown status {v:?}; statuses are todo, doing, done, blocked, open, resolved")
@@ -230,16 +244,18 @@ pub fn parse_at(input: &str, now: DateTime<Utc>) -> Result<Query> {
             })?),
             "links" => Filter::Links(ids(&values)?),
             "linked" => Filter::Linked(ids(&values)?),
-            "thread" => Filter::Thread(ids(&values)?),
+            "on" => Filter::On(ids(&values)?),
+            "to" => Filter::To(lower(&values)),
             "forum" => Filter::Forum(lower(&values)),
             "has" => Filter::Has(each(&values, |v| {
                 Ok(match v {
                     "links" | "link" => Has::Links,
                     "file" | "files" => Has::File,
                     "commit" => Has::Commit,
-                    "answer" | "answers" => Has::Answer,
+                    "comments" | "comment" => Has::Comments,
                     "commits" => Has::Commits,
-                    _ => return Err(format!("has:{v}? use links, file, commit, answer or commits")),
+                    f if crate::validate::valid_field_name(f) => Has::Field(f.to_string()),
+                    _ => return Err(format!("has:{v}? use links, file, commit, comments, commits or a field name")),
                 })
             })?),
             "is" => Filter::Is(each(&values, |v| {
@@ -247,14 +263,13 @@ pub fn parse_at(input: &str, now: DateTime<Utc>) -> Result<Query> {
                     "stale" => Is::Stale,
                     "superseded" => Is::Superseded,
                     "gone" => Is::Gone,
-                    "draft" => Is::Draft,
-                    "verified" => Is::Verified,
+                    "waiting" => Is::Waiting,
                     "open" => Is::Open,
                     "root" => Is::Root,
-                    "reply" => Is::Reply,
+                    "comment" => Is::Comment,
                     _ => {
                         return Err(format!(
-                            "is:{v}? use stale, superseded, gone, draft, verified, open, root or reply"
+                            "is:{v}? use stale, superseded, gone, waiting, open, root or comment"
                         ))
                     }
                 })
@@ -282,7 +297,7 @@ fn ids(values: &[&str]) -> Result<Vec<String>> {
         if crate::id::is_id(&id) {
             Ok(id)
         } else {
-            Err(format!("{v:?} is not a post id"))
+            Err(format!("{v:?} is not an entry id"))
         }
     })
 }
@@ -410,23 +425,26 @@ mod tests {
 
     #[test]
     fn words_phrases_and_filters() {
-        let q = parse_at(r#"Pairing -timeout "exact Phrase" kind:task,question -tag:ui depth:1 sort:new"#, now()).unwrap();
+        let q = parse_at(r#"Pairing -timeout "exact Phrase" tag:task,question -tag:ui depth:1 sort:new"#, now()).unwrap();
         assert_eq!(q.words.len(), 2);
         assert_eq!(q.words[0].value, "pairing");
         assert!(q.words[1].negated);
         assert_eq!(q.phrases[0].value, "exact phrase");
-        assert_eq!(q.filters[0].value, Filter::Kind(vec![Kind::Task, Kind::Question]));
+        assert_eq!(q.filters[0].value, Filter::Tag(vec!["task".into(), "question".into()]));
         assert!(q.filters[1].negated);
         assert_eq!(q.depth, Some(1));
         assert_eq!(q.sort, Some(Sort::New));
     }
 
     #[test]
-    fn unknown_keys_are_words() {
-        let q = parse_at("foo:bar quick-open", now()).unwrap();
+    fn other_keys_are_fields() {
+        let q = parse_at("priority:High,low quick-open Foo:bar to:user on:7k3m9q", now()).unwrap();
+        assert_eq!(q.filters[0].value, Filter::Field("priority".into(), vec!["high".into(), "low".into()]));
         let words: Vec<&str> = q.words.iter().map(|w| w.value.as_str()).collect();
-        assert_eq!(words, vec!["foo", "bar", "quick", "open"]);
-        assert!(q.filters.is_empty());
+        assert_eq!(words, vec!["quick", "open", "foo", "bar"]);
+        assert_eq!(q.filters[1].value, Filter::To(vec!["user".into()]));
+        assert_eq!(q.filters[2].value, Filter::On(vec!["7k3m9q".into()]));
+        assert!(parse_at("kind:task", now()).is_err());
     }
 
     #[test]
@@ -466,8 +484,9 @@ mod tests {
 
     #[test]
     fn errors_are_helpful() {
-        let e = parse_at("kind:bug", now()).unwrap_err().to_string();
-        assert!(e.contains("kinds are"), "{e}");
+        let e = parse_at("status:bug", now()).unwrap_err().to_string();
+        assert!(e.contains("statuses are"), "{e}");
+        assert!(parse_at("is:draft", now()).is_err());
         assert!(parse_at("is:old", now()).is_err());
         assert!(parse_at("\"open", now()).is_err());
         assert!(parse_at("depth:5", now()).is_err());

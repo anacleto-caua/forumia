@@ -1,23 +1,23 @@
-//! `forum.yaml`: the forum's name, goal, tag list and settings.
+//! `forum.yaml`: the forum's name, goal and ranking settings.
 
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// Prefix for links from other forums (`[[name:7k3m9q]]`).
+    /// Prefix for links from other forums (`name:7k3m9q`).
     pub name: String,
     /// What the project is for, shown at the top of `forum tracker`.
     #[serde(default)]
     pub goal: String,
-    /// The allowed tags. Posts may only use these.
-    #[serde(default)]
-    pub tags: Vec<String>,
-    /// Agent questions, findings, decisions and notes start as drafts.
-    #[serde(default = "yes")]
-    pub agent_drafts: bool,
     #[serde(default)]
     pub ranking: Ranking,
+    /// From the old format, where tags were a fixed list and agent posts
+    /// started as drafts. Read and dropped: tags are free now.
+    #[serde(default, rename = "tags", skip_serializing)]
+    _tags: Vec<String>,
+    #[serde(default, rename = "agent_drafts", skip_serializing)]
+    _agent_drafts: Option<bool>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -25,12 +25,14 @@ pub struct Config {
 pub struct Ranking {
     pub stale: f32,
     pub superseded: f32,
-    pub verified: f32,
-    /// Age at which a post's weight halves.
+    /// Weight for entries a human wrote (`verified` in the old format).
+    #[serde(alias = "verified")]
+    pub human: f32,
+    /// Age at which an entry's weight halves.
     pub half_life_days: f32,
-    /// Weight for an older post when a newer root shares its kind and a tag.
+    /// Weight for an older entry when a newer one shares its first tag.
     pub newer_sibling: f32,
-    /// Age never lowers a post's weight below this.
+    /// Age never lowers an entry's weight below this.
     pub age_floor: f32,
 }
 
@@ -39,7 +41,7 @@ impl Default for Ranking {
         Ranking {
             stale: 0.6,
             superseded: 0.2,
-            verified: 1.2,
+            human: 1.2,
             half_life_days: 365.0,
             newer_sibling: 0.85,
             age_floor: 0.3,
@@ -47,43 +49,32 @@ impl Default for Ranking {
     }
 }
 
-fn yes() -> bool {
-    true
-}
-
 impl Config {
     pub fn new(name: impl Into<String>) -> Self {
         Config {
             name: name.into(),
             goal: String::new(),
-            tags: Vec::new(),
-            agent_drafts: true,
             ranking: Ranking::default(),
+            _tags: Vec::new(),
+            _agent_drafts: None,
         }
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
-        let c: Config = serde_norway::from_str(text).map_err(|e| e.to_string())?;
+        let mut c: Config = serde_norway::from_str(text).map_err(|e| e.to_string())?;
         if !valid_name(&c.name) {
             return Err(format!(
                 "name {:?} must be lowercase letters, digits, - or _",
                 c.name
             ));
         }
-        for t in &c.tags {
-            if !valid_tag(t) {
-                return Err(format!("tag {t:?} must be lowercase letters, digits, - or _"));
-            }
-        }
+        c._tags.clear();
+        c._agent_drafts = None;
         Ok(c)
     }
 
     pub fn write(&self) -> String {
         serde_norway::to_string(self).expect("config always serializes")
-    }
-
-    pub fn has_tag(&self, tag: &str) -> bool {
-        self.tags.iter().any(|t| t == tag)
     }
 }
 
@@ -102,16 +93,21 @@ mod tests {
 
     #[test]
     fn defaults_and_round_trip() {
-        let c = Config::parse("name: forumia\ntags: [core, ui]\n").unwrap();
-        assert!(c.agent_drafts);
+        let c = Config::parse("name: forumia\n").unwrap();
         assert_eq!(c.ranking, Ranking::default());
         assert_eq!(Config::parse(&c.write()).unwrap(), c);
     }
 
     #[test]
+    fn reads_and_drops_the_old_fields() {
+        let c = Config::parse("name: f\ntags: [core]\nagent_drafts: true\nranking:\n  verified: 1.5\n").unwrap();
+        assert_eq!(c.ranking.human, 1.5);
+        assert!(!c.write().contains("tags") && !c.write().contains("drafts"));
+    }
+
+    #[test]
     fn rejects_bad_names_and_fields() {
         assert!(Config::parse("name: Forum Ia\n").is_err());
-        assert!(Config::parse("name: f\ntags: [Big]\n").is_err());
         assert!(Config::parse("name: f\ncolour: red\n").is_err());
     }
 }

@@ -8,7 +8,7 @@
 //! - The Log is kept whole in one `note`, since its lines are history, not posts.
 
 use crate::error::{Error, Result};
-use crate::model::{Author, Kind, Post, Status};
+use crate::model::{Author, Post, Status};
 use crate::store::Forum;
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 
@@ -135,7 +135,7 @@ pub fn tracker(forum: &mut Forum, text: &str, author: &Author) -> Result<Importe
         if title_of(task) != one_line(task) {
             body.push_str(&format!("\n\n{}", one_line(task)));
         }
-        let mut p = Post::new_root(forum.new_id(), Kind::Task, title_of(task), Vec::new(), author.clone(), body);
+        let mut p = Post::new(forum.new_id(), Some(title_of(task)), vec!["task".into()], author.clone(), body);
         p.status = Some(status);
         p.created = first_mention(&log, old_id).unwrap_or(now);
         forum.create(&p)?;
@@ -151,7 +151,7 @@ pub fn tracker(forum: &mut Forum, text: &str, author: &Author) -> Result<Importe
         if title_of(decision) != one_line(decision) {
             body = format!("{}\n\n{body}", one_line(decision));
         }
-        let mut p = Post::new_root(forum.new_id(), Kind::Decision, title_of(decision), Vec::new(), author.clone(), body);
+        let mut p = Post::new(forum.new_id(), Some(title_of(decision)), vec!["decision".into()], author.clone(), body);
         p.created = date(when).unwrap_or(now);
         forum.create(&p)?;
         result.decisions += 1;
@@ -170,7 +170,7 @@ pub fn tracker(forum: &mut Forum, text: &str, author: &Author) -> Result<Importe
     }
     for b in bullets {
         let body = if title_of(&b) != one_line(&b) { one_line(&b) } else { String::new() };
-        let p = Post::new_root(forum.new_id(), Kind::Question, title_of(&b), Vec::new(), author.clone(), body);
+        let p = Post::new(forum.new_id(), Some(title_of(&b)), vec!["question".into()], author.clone(), body);
         forum.create(&p)?;
         result.open += 1;
     }
@@ -178,7 +178,7 @@ pub fn tracker(forum: &mut Forum, text: &str, author: &Author) -> Result<Importe
     let log_lines: Vec<&str> = log.iter().copied().filter(|l| !l.trim().is_empty()).collect();
     if !log_lines.is_empty() {
         let body = format!("The log from TRACKER.md before the switch to the forum:\n\n{}", log_lines.join("\n"));
-        let p = Post::new_root(forum.new_id(), Kind::Note, "Log imported from TRACKER.md".into(), Vec::new(), author.clone(), body);
+        let p = Post::new(forum.new_id(), Some("Log imported from TRACKER.md".into()), vec!["note".into()], author.clone(), body);
         forum.create(&p)?;
         result.log_note = Some(p.id);
     }

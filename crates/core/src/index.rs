@@ -1,5 +1,6 @@
-//! The index: every post in memory with what can be worked out about it
-//! (threads, links both ways, superseded, stale, a task's commits), kept in a
+//! The index: every entry in memory with what can be worked out about it
+//! (comments, links both ways, superseded, stale, waiting, a task's
+//! commits), kept in a
 //! binary snapshot in `.forum/.cache/` so a cold start reads one file.
 //!
 //! Refreshing lists the posts folder once and re-reads only files whose size
@@ -9,8 +10,8 @@
 
 use crate::error::{Error, Result};
 use crate::git::{self, CommitInfo, Git, ObjectId};
-use crate::links::{self, Link, Target};
-use crate::model::{Kind, Post};
+use crate::links::{Link, Target};
+use crate::model::Post;
 use crate::stale::{self, AnchorState};
 use crate::store::{FileStamp, Forum};
 use crate::text;
@@ -23,12 +24,12 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const SNAPSHOT: &str = "index.bin";
 const VOCAB: &str = "vocab.bin";
-const SNAPSHOT_VERSION: u32 = 3;
+const SNAPSHOT_VERSION: u32 = 5;
 
 /// What became of the lines a file link points at.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Anchor {
-    /// Index of the link in the entry's `links`.
+    /// Index of the link in the entry's `links` (the post's `refs()`).
     pub link: u32,
     pub state: AnchorState,
     /// The file's path at HEAD when git saw it renamed.
@@ -42,25 +43,35 @@ pub struct Anchor {
 #[derive(Clone, Debug)]
 pub struct Entry {
     pub post: Post,
-    pub links: Vec<Link>,
     pub anchors: Vec<Anchor>,
-    /// Non-draft posts that list this one in `supersedes`.
+    /// Entries that list this one in `supersedes`.
     pub superseded_by: Vec<String>,
-    /// For a root: its replies, oldest first.
-    pub replies: Vec<usize>,
-    /// The thread root's entry (itself for a root, or for an orphan reply).
+    /// Comments on this entry (direct ones), oldest first.
+    pub comments: Vec<usize>,
+    /// The entry at the top of the `on` chain (itself when not a comment, or
+    /// when what it comments on is missing).
     pub root: usize,
-    /// Posts that link to this one.
+    /// Entries that link to this one.
     pub incoming: Vec<usize>,
-    /// Newest `created` in the thread (set on the root; replies copy it).
+    /// Newest `created` among the entry and every comment under it.
     pub last_active: DateTime<Utc>,
-    /// A newer root of the same kind shares a tag with this one.
+    /// A newer entry with the same label shares a tag with this one.
     pub newer_sibling: bool,
+    /// Addressed with `to`, not resolved, and not yet commented on by the
+    /// one it is addressed to. DESIGN.md §4.
+    pub waiting: bool,
 }
 
 impl Entry {
     pub fn id(&self) -> &str {
         &self.post.id
+    }
+    /// The front-matter links: `files`, then `links`. Anchors number them.
+    pub fn links(&self) -> impl Iterator<Item = &Link> {
+        self.post.refs()
+    }
+    pub fn link(&self, i: usize) -> Option<&Link> {
+        self.post.refs().nth(i)
     }
     pub fn is_superseded(&self) -> bool {
         !self.superseded_by.is_empty()
@@ -93,7 +104,6 @@ struct CachedFile {
     mtime: (u64, u32),
     size: u64,
     post: Result<Post, String>,
-    links: Vec<Link>,
     /// Valid for the snapshot's `head`.
     anchors: Vec<Anchor>,
 }
@@ -254,9 +264,10 @@ fn oid_bytes(id: ObjectId) -> [u8; 20] {
 
 /// Anchors for every pinned local file link of a post. `prior` pairs each
 /// link the post had before with its anchor at the previous HEAD.
-fn anchors_for(links: &[Link], forum: &str, mut cache: Option<&mut GitCache>, prior: &[(Link, Anchor)]) -> Vec<Anchor> {
+fn anchors_for(post: &Result<Post, String>, forum: &str, mut cache: Option<&mut GitCache>, prior: &[(Link, Anchor)]) -> Vec<Anchor> {
     let mut out = Vec::new();
-    for (i, l) in links.iter().enumerate() {
+    let Ok(post) = post else { return out };
+    for (i, l) in post.refs().enumerate() {
         if !l.is_local(forum) {
             continue;
         }
@@ -275,10 +286,10 @@ fn anchors_for(links: &[Link], forum: &str, mut cache: Option<&mut GitCache>, pr
 
 /// Pair a cached file's anchors with the links they belong to.
 fn prior_of(f: CachedFile) -> Vec<(Link, Anchor)> {
-    let links = f.links;
+    let Ok(post) = &f.post else { return Vec::new() };
     f.anchors
         .into_iter()
-        .filter_map(|a| links.get(a.link as usize).map(|l| (l.clone(), a)))
+        .filter_map(|a| post.refs().nth(a.link as usize).map(|l| (l.clone(), a)))
         .collect()
 }
 
@@ -342,19 +353,18 @@ impl Index {
                     if same_head {
                         files.push(f);
                     } else {
-                        let links = f.links.clone();
                         let (id, mtime, size) = (f.id.clone(), f.mtime, f.size);
                         let post = f.post.clone();
                         let prior = prior_of(f);
-                        let anchors = anchors_for(&links, forum.name(), cache.as_mut(), &prior);
-                        files.push(CachedFile { id, mtime, size, post, links, anchors });
+                        let anchors = anchors_for(&post, forum.name(), cache.as_mut(), &prior);
+                        files.push(CachedFile { id, mtime, size, post, anchors });
                     }
                 }
                 other => {
                     dirty = true;
                     let prior = other.map(prior_of).unwrap_or_default();
                     let mut f = read_file(&forum, s);
-                    f.anchors = anchors_for(&f.links, forum.name(), cache.as_mut(), &prior);
+                    f.anchors = anchors_for(&f.post, forum.name(), cache.as_mut(), &prior);
                     files.push(f);
                 }
             }
@@ -417,13 +427,13 @@ impl Index {
                 Ok(post) => entries.push(Entry {
                     last_active: post.created,
                     post,
-                    links: f.links,
                     anchors: f.anchors,
                     superseded_by: Vec::new(),
-                    replies: Vec::new(),
+                    comments: Vec::new(),
                     root: 0,
                     incoming: Vec::new(),
                     newer_sibling: false,
+                    waiting: false,
                 }),
                 Err(msg) => errors.push((f.id, msg)),
             }
@@ -448,28 +458,46 @@ impl Index {
         e.sort_by(|a, b| a.post.created.cmp(&b.post.created).then_with(|| a.post.id.cmp(&b.post.id)));
         self.by_id = e.iter().enumerate().map(|(i, x)| (x.post.id.clone(), i)).collect();
         let name = self.forum.config.name.clone();
-        for i in 0..e.len() {
-            let root = e[i].post.thread.as_ref().and_then(|t| self.by_id.get(t)).copied().unwrap_or(i);
-            e[i].root = root;
-            if root != i {
-                e[root].replies.push(i);
-                let c = e[i].post.created;
-                if c > e[root].last_active {
-                    e[root].last_active = c;
+        let n = e.len();
+        let parent: Vec<Option<usize>> = e
+            .iter()
+            .enumerate()
+            .map(|(i, x)| x.post.on.as_ref().and_then(|o| self.by_id.get(o)).copied().filter(|&p| p != i))
+            .collect();
+        for i in 0..n {
+            // The top of the `on` chain; a loop leaves the entry its own root.
+            let mut root = i;
+            let mut steps = 0;
+            while let Some(p) = parent[root] {
+                steps += 1;
+                if p == i || steps > n {
+                    root = i;
+                    break;
                 }
+                root = p;
             }
-            if !e[i].post.draft {
-                let sup = e[i].post.supersedes.clone();
-                let id = e[i].post.id.clone();
-                for s in sup {
-                    if let Some(&j) = self.by_id.get(&s) {
-                        e[j].superseded_by.push(id.clone());
-                    }
+            e[i].root = root;
+            if let Some(p) = parent[i] {
+                e[p].comments.push(i);
+            }
+            // Activity rises through every entry above.
+            let (c, mut cur, mut steps) = (e[i].post.created, parent[i], 0);
+            while let Some(p) = cur.filter(|&p| p != i && steps <= n) {
+                if c > e[p].last_active {
+                    e[p].last_active = c;
+                }
+                cur = parent[p];
+                steps += 1;
+            }
+            let sup = e[i].post.supersedes.clone();
+            let id = e[i].post.id.clone();
+            for s in sup {
+                if let Some(&j) = self.by_id.get(&s) {
+                    e[j].superseded_by.push(id.clone());
                 }
             }
             let targets: Vec<usize> = e[i]
-                .links
-                .iter()
+                .links()
                 .filter(|l| l.is_local(&name))
                 .filter_map(|l| match &l.target {
                     Target::Post(id) => self.by_id.get(id).copied(),
@@ -482,17 +510,33 @@ impl Index {
                 }
             }
         }
-        for i in 0..e.len() {
-            let r = e[i].root;
-            if r != i {
-                e[i].last_active = e[r].last_active;
+        // Waiting: no comment anywhere under the entry by the one it is
+        // addressed to.
+        for i in 0..n {
+            let Some(to) = e[i].post.to.clone() else { continue };
+            if !e[i].post.is_open() {
+                continue;
             }
+            let mut stack = e[i].comments.clone();
+            let (mut answered, mut seen) = (false, 0);
+            while let Some(c) = stack.pop() {
+                seen += 1;
+                if seen > n {
+                    break;
+                }
+                if e[c].post.author.answers_to(&to) {
+                    answered = true;
+                    break;
+                }
+                stack.extend(e[c].comments.iter().copied());
+            }
+            e[i].waiting = !answered;
         }
-        // Newer siblings: for each (kind, tag), the newest root's time.
-        let mut newest: HashMap<(Kind, &str), DateTime<Utc>> = HashMap::new();
-        for x in e.iter().filter(|x| x.post.is_root() && !x.post.draft) {
+        // Newer siblings: for each (label, tag), the newest entry's time.
+        let mut newest: HashMap<(String, String), DateTime<Utc>> = HashMap::new();
+        for x in e.iter().filter(|x| x.post.is_root()) {
             for t in &x.post.tags {
-                let v = newest.entry((x.post.kind, t.as_str())).or_insert(x.post.created);
+                let v = newest.entry((x.post.label().to_string(), t.clone())).or_insert(x.post.created);
                 if x.post.created > *v {
                     *v = x.post.created;
                 }
@@ -502,10 +546,11 @@ impl Index {
             .iter()
             .map(|x| {
                 x.post.is_root()
-                    && x.post
-                        .tags
-                        .iter()
-                        .any(|t| newest.get(&(x.post.kind, t.as_str())).is_some_and(|n| *n > x.post.created))
+                    && x.post.tags.iter().any(|t| {
+                        newest
+                            .get(&(x.post.label().to_string(), t.clone()))
+                            .is_some_and(|n| *n > x.post.created)
+                    })
             })
             .collect();
         for (x, f) in e.iter_mut().zip(flags) {
@@ -521,7 +566,7 @@ impl Index {
         self.forum.name()
     }
 
-    /// The thread root of an entry.
+    /// The entry at the top of a comment's `on` chain.
     pub fn root_of(&self, e: &Entry) -> &Entry {
         &self.entries[e.root]
     }
@@ -563,9 +608,12 @@ impl Index {
                 if let Some(t) = &p.title {
                     text::each_token(t, |w| seen.push((words.id(w), 0)));
                 }
-                if p.is_root() {
-                    for t in &p.tags {
-                        seen.push((words.id(t), 1));
+                for t in &p.tags {
+                    seen.push((words.id(t), 1));
+                }
+                for (_, v) in &p.fields {
+                    for t in v.texts() {
+                        text::each_token(&t, |w| seen.push((words.id(w), 1)));
                     }
                 }
                 text::each_token(&p.body, |w| seen.push((words.id(w), 2)));
@@ -614,11 +662,7 @@ fn read_file(forum: &Forum, s: &FileStamp) -> CachedFile {
         Error::Parse { msg, .. } => msg,
         other => other.to_string(),
     });
-    let links = match &post {
-        Ok(p) => links::scan(&p.body).0,
-        Err(_) => Vec::new(),
-    };
-    CachedFile { id: s.id.clone(), mtime: stamp_key(s.mtime), size: s.size, post, links, anchors: Vec::new() }
+    CachedFile { id: s.id.clone(), mtime: stamp_key(s.mtime), size: s.size, post, anchors: Vec::new() }
 }
 
 /// FNV-1a over the sorted file stamps.

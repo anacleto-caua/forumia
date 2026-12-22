@@ -191,15 +191,9 @@ impl Forum {
 
     fn check_before_write(&self, post: &Post) -> Result<()> {
         let mut errors = validate::post(post, &self.config);
-        let refs = post
-            .thread
-            .iter()
-            .chain(post.reply_to.iter())
-            .chain(post.accepted.iter())
-            .chain(post.supersedes.iter());
-        for r in refs {
+        for r in post.on.iter().chain(post.supersedes.iter()) {
             if !self.exists(r) {
-                errors.push(format!("post {r} does not exist"));
+                errors.push(format!("entry {r} does not exist"));
             }
         }
         if errors.is_empty() {
@@ -236,7 +230,7 @@ pub fn strip_verbatim(p: PathBuf) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{Author, Kind, Status};
+    use crate::model::{Author, Status};
 
     pub fn temp_dir(tag: &str) -> PathBuf {
         let d = std::env::temp_dir().join(format!("forumia-test-{tag}-{}", id::generate()));
@@ -247,14 +241,12 @@ mod tests {
     #[test]
     fn init_create_read_save() {
         let root = temp_dir("store");
-        let mut f = Forum::init(&root, "t").unwrap();
-        f.config.tags = vec!["core".into()];
-        f.save_config().unwrap();
+        Forum::init(&root, "t").unwrap();
         let f = Forum::discover(&root.join(DIR)).unwrap();
-        assert_eq!(f.config.tags, vec!["core"]);
+        assert_eq!(f.name(), "t");
 
         let id = f.new_id();
-        let mut p = Post::new_root(id.clone(), Kind::Task, "Do it".into(), vec!["core".into()], Author::human("Ana", None), "body".into());
+        let mut p = Post::new(id.clone(), Some("Do it".into()), vec!["task".into(), "core".into()], Author::human("Ana", None), "body".into());
         f.create(&p).unwrap();
         assert!(f.create(&p).is_err(), "duplicate");
         assert_eq!(f.read(&id).unwrap(), p);
@@ -263,7 +255,7 @@ mod tests {
         f.save(&p).unwrap();
         assert_eq!(f.read(&id).unwrap().status, Some(Status::Done));
 
-        let reply = Post::new_reply(f.new_id(), Kind::Reply, "2b3c4d".into(), None, Author::human("Ana", None), "x".into());
+        let reply = Post::comment(f.new_id(), "2b3c4d".into(), Author::human("Ana", None), "x".into());
         assert!(f.create(&reply).unwrap_err().to_string().contains("does not exist"));
 
         let (posts, errors) = f.load_all().unwrap();

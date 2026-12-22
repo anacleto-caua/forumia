@@ -3,7 +3,7 @@
 
 use crate::index::{Entry, Index};
 use crate::links::Target;
-use crate::model::{AuthorKind, Kind};
+use crate::model::AuthorKind;
 use crate::query::{wanted_depth, FileMatch, Filter, Has, Is, Query, Sort, Term};
 use crate::text;
 use chrono::{DateTime, Utc};
@@ -46,10 +46,6 @@ const FIELD_WEIGHT: [f32; 5] = [3.0, 2.0, 1.0, 0.5, 3.0];
 
 pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
     let depth = opts.depth.unwrap_or(0).max(wanted_depth(q));
-    let wants_drafts = q
-        .filters
-        .iter()
-        .any(|f| !f.negated && matches!(&f.value, Filter::Is(v) if v.contains(&Is::Draft)));
     let globs = compile_globs(q);
     let mut out = Results { depth, ..Results::default() };
     let positive_words: Vec<&str> = q.words.iter().filter(|w| !w.negated).map(|w| w.value.as_str()).collect();
@@ -67,9 +63,6 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
         let linked_targets = linked_targets(index, q);
 
         for (ei, e) in index.entries.iter().enumerate() {
-            if e.post.draft && !wants_drafts {
-                continue;
-            }
             if !q.filters.iter().all(|f| filter_ok(index, e, f, &globs, &linked_targets)) {
                 continue;
             }
@@ -116,8 +109,8 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
     out
 }
 
-/// The ranking weight of a post apart from text: state, age, verified, and
-/// whether a newer sibling exists. DESIGN.md §4.
+/// The ranking weight of an entry apart from text: state, age, whether a
+/// human wrote it, and whether a newer sibling exists. DESIGN.md §4.
 pub fn weight(index: &Index, e: &Entry, now: DateTime<Utc>) -> f32 {
     let r = &index.forum.config.ranking;
     let mut w = match e.level() {
@@ -129,8 +122,8 @@ pub fn weight(index: &Index, e: &Entry, now: DateTime<Utc>) -> f32 {
     if r.half_life_days > 0.0 {
         w *= 0.5f32.powf(days / r.half_life_days).max(r.age_floor);
     }
-    if e.post.verified.is_some() {
-        w *= r.verified;
+    if !e.post.author.is_agent() {
+        w *= r.human;
     }
     if e.newer_sibling {
         w *= r.newer_sibling;
@@ -215,7 +208,7 @@ fn linked_targets(index: &Index, q: &Query) -> Vec<String> {
         if let Filter::Linked(ids) = &f.value {
             for id in ids {
                 if let Some(e) = index.get(id) {
-                    for l in &e.links {
+                    for l in e.links() {
                         if let Target::Post(t) = &l.target {
                             if l.is_local(index.name()) {
                                 out.push(t.clone());
@@ -234,12 +227,14 @@ fn filter_ok(index: &Index, e: &Entry, f: &Term<Filter>, globs: &Globs, linked: 
 }
 
 fn filter_matches(index: &Index, e: &Entry, f: &Filter, globs: &Globs, linked: &[String]) -> bool {
-    let root = index.root_of(e);
     let p = &e.post;
     match f {
-        Filter::Kind(ks) => ks.contains(&p.kind),
-        Filter::Tag(ts) => root.post.tags.iter().any(|t| ts.contains(t)),
-        Filter::Status(ss) => root.post.status.is_some_and(|s| ss.contains(&s)),
+        Filter::Tag(ts) => p.tags.iter().any(|t| ts.contains(t)),
+        Filter::Status(ss) => {
+            // A task without a status is a task to do.
+            let s = p.status.or(p.is_task().then_some(crate::model::Status::Todo));
+            s.is_some_and(|s| ss.contains(&s))
+        }
         Filter::Author(names) => names.iter().any(|n| match n.as_str() {
             "agent" => p.author.kind == AuthorKind::Agent,
             "human" => p.author.kind == AuthorKind::Human,
@@ -256,7 +251,7 @@ fn filter_matches(index: &Index, e: &Entry, f: &Filter, globs: &Globs, linked: &
         Filter::Active(rs) => rs.iter().any(|r| r.contains(e.last_active)),
         Filter::File(ms) => ms.iter().any(|m| file_matches(index, e, m, globs)),
         Filter::Commit(shas) => {
-            let link_hit = e.links.iter().any(|l| match &l.target {
+            let link_hit = e.links().any(|l| match &l.target {
                 Target::Commit(c) => shas.iter().any(|s| c.starts_with(s.as_str()) || s.starts_with(c.as_str())),
                 _ => false,
             });
@@ -268,31 +263,34 @@ fn filter_matches(index: &Index, e: &Entry, f: &Filter, globs: &Globs, linked: &
         }
         Filter::Links(ids) => {
             p.supersedes.iter().any(|s| ids.contains(s))
-                || e.links.iter().any(|l| matches!(&l.target, Target::Post(t) if ids.contains(t)))
+                || p.on.as_ref().is_some_and(|o| ids.contains(o))
+                || e.links().any(|l| matches!(&l.target, Target::Post(t) if ids.contains(t)))
         }
         Filter::Linked(_) => linked.contains(&p.id),
         Filter::Has(hs) => hs.iter().any(|h| match h {
-            Has::Links => !e.links.is_empty(),
-            Has::File => e.links.iter().any(|l| l.is_file()),
-            Has::Commit => e.links.iter().any(|l| l.is_commit()),
-            Has::Answer => root
-                .replies
-                .iter()
-                .any(|&r| index.entries[r].post.kind == Kind::Answer && !index.entries[r].post.draft),
+            Has::Links => e.links().next().is_some(),
+            Has::File => !e.post.files.is_empty(),
+            Has::Commit => e.links().any(|l| l.is_commit()),
+            Has::Comments => !e.comments.is_empty(),
             Has::Commits => !index.commits_of(&p.id).is_empty(),
+            Has::Field(n) => p.field(n).is_some(),
         }),
         Filter::Is(is) => is.iter().any(|i| match i {
             Is::Stale => e.is_stale(),
             Is::Superseded => e.is_superseded(),
             Is::Gone => e.is_gone(),
-            Is::Draft => p.draft,
-            Is::Verified => p.verified.is_some(),
-            Is::Open => root.post.status.is_some_and(|s| s.is_open()),
+            Is::Waiting => e.waiting,
+            Is::Open => p.is_open(),
             Is::Root => p.is_root(),
-            Is::Reply => !p.is_root(),
+            Is::Comment => p.is_comment(),
         }),
-        Filter::Thread(ids) => ids.iter().any(|t| t == p.thread_id()),
+        Filter::On(ids) => p.on.as_ref().is_some_and(|o| ids.contains(o)),
+        Filter::To(names) => p.to.as_ref().is_some_and(|t| names.contains(&t.to_lowercase())),
         Filter::Forum(names) => names.iter().any(|n| n == index.name()),
+        Filter::Field(name, values) => p.field(name).is_some_and(|v| {
+            let have: Vec<String> = v.texts().iter().map(|t| t.to_lowercase()).collect();
+            values.iter().any(|x| have.contains(x))
+        }),
     }
 }
 
@@ -303,7 +301,7 @@ fn file_matches(index: &Index, e: &Entry, m: &FileMatch, globs: &Globs) -> bool 
         None => path == m.path || path.starts_with(&format!("{}/", m.path.trim_end_matches('/'))),
     };
     let this = index.name();
-    e.links.iter().enumerate().any(|(i, l)| {
+    e.links().enumerate().any(|(i, l)| {
         let Target::File { path, lines, .. } = &l.target else { return false };
         let forum_ok = match &m.forum {
             None => l.is_local(this),
@@ -322,7 +320,7 @@ fn file_matches(index: &Index, e: &Entry, m: &FileMatch, globs: &Globs) -> bool 
     })
 }
 
-/// Fuzzy quick-open over thread titles and ids (Ctrl+K in the app).
+/// Fuzzy quick-open over entry headlines and ids (Ctrl+K in the app).
 pub fn quick_open(indexes: &[&Index], pattern: &str, limit: usize) -> Vec<Hit> {
     use nucleo_matcher::pattern::{CaseMatching, Normalization, Pattern};
     use nucleo_matcher::{Config, Matcher, Utf32Str};
@@ -332,10 +330,10 @@ pub fn quick_open(indexes: &[&Index], pattern: &str, limit: usize) -> Vec<Hit> {
     let mut hits = Vec::new();
     for (fi, index) in indexes.iter().enumerate() {
         for (ei, e) in index.entries.iter().enumerate() {
-            if !e.post.is_root() || e.post.draft {
+            if !e.post.is_root() {
                 continue;
             }
-            let hay = format!("{} {}", e.post.id, e.post.title.as_deref().unwrap_or(""));
+            let hay = format!("{} {}", e.post.id, e.post.headline());
             if let Some(s) = pat.score(Utf32Str::new(&hay, &mut buf), &mut matcher) {
                 let w = match e.level() {
                     0 => 1.0,

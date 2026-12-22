@@ -28,5 +28,5 @@ pub use config::Config;
 pub use error::{Error, Result};
 pub use index::{Entry, Index};
 pub use links::{Link, Target};
-pub use model::{Author, AuthorKind, Kind, Post, Source, Status, Verified};
+pub use model::{Author, AuthorKind, Post, Source, Status, Value};
 pub use store::Forum;

@@ -1,7 +1,8 @@
 //! Index and search against a real temporary git repo.
 
 use forum_core::index::Index;
-use forum_core::model::{Author, Kind, Post, Status};
+use forum_core::frontmatter::absorb_mentions;
+use forum_core::model::{Author, Post, Status, Value};
 use forum_core::query;
 use forum_core::search::{self, Options};
 use forum_core::Forum;
@@ -31,17 +32,27 @@ fn lines(n: usize, tag: &str) -> String {
     (1..=n).map(|i| format!("line {i} {tag}\n")).collect()
 }
 
-fn root(f: &Forum, kind: Kind, title: &str, tags: &[&str], body: &str) -> Post {
-    let p = Post::new_root(
+fn root(f: &Forum, tags: &[&str], title: &str, body: &str) -> Post {
+    let mut p = Post::new(
         f.new_id(),
-        kind,
-        title.into(),
+        Some(title.into()),
         tags.iter().map(|s| s.to_string()).collect(),
         Author::human("Ana", None),
         body.into(),
     );
+    absorb_mentions(&mut p);
     f.create(&p).unwrap();
     p
+}
+
+fn comment(f: &Forum, on: &str, author: Author, body: &str) -> Post {
+    let p = Post::comment(f.new_id(), on.into(), author, body.into());
+    f.create(&p).unwrap();
+    p
+}
+
+fn claude() -> Author {
+    Author::agent("claude-code", "opus")
 }
 
 fn ids(index: &Index, q: &str) -> Vec<String> {
@@ -73,17 +84,15 @@ fn staleness_commits_and_search() {
     let c1 = git(&dir, &["rev-parse", "HEAD"]);
     let c1s = &c1[..10];
 
-    let mut f = Forum::init(&dir, "demo").unwrap();
-    f.config.tags = vec!["sync".into(), "ui".into()];
-    f.save_config().unwrap();
+    let f = Forum::init(&dir, "demo").unwrap();
 
-    let low = root(&f, Kind::Finding, "Retry count in pairing", &["sync"], &format!("See [[src/pair.rs#L2-4@{c1s}]]."));
-    let high = root(&f, Kind::Question, "Why the timeout?", &["sync"], &format!("[[src/pair.rs#L15-18@{c1s}]] and [[{}]]", low.id));
-    let gone = root(&f, Kind::Note, "Old module", &["ui"], &format!("[[src/old.rs@{c1s}]]"));
-    let moved = root(&f, Kind::Note, "Moved module", &["ui"], &format!("[[src/moved.rs#L1-3@{c1s}]]"));
-    let task = root(&f, Kind::Task, "Raise pairing retries", &["sync"], "No links here.");
-    let mut newer = root(&f, Kind::Decision, "Use three retries", &["sync"], "x");
-    let older_decision = root(&f, Kind::Decision, "Use two retries", &["sync"], "y");
+    let low = root(&f, &["finding", "sync"], "Retry count in pairing", &format!("See [[src/pair.rs#L2-4@{c1s}]]."));
+    let high = root(&f, &["question", "sync"], "Why the timeout?", &format!("[[src/pair.rs#L15-18@{c1s}]] and [[{}]]", low.id));
+    let gone = root(&f, &["note", "ui"], "Old module", &format!("[[src/old.rs@{c1s}]]"));
+    let moved = root(&f, &["note", "ui"], "Moved module", &format!("[[src/moved.rs#L1-3@{c1s}]]"));
+    let task = root(&f, &["task", "sync"], "Raise pairing retries", "No links here.");
+    let mut newer = root(&f, &["decision", "sync"], "Use three retries", "x");
+    let older_decision = root(&f, &["decision", "sync"], "Use two retries", "y");
     newer.supersedes = vec![older_decision.id.clone()];
     f.save(&newer).unwrap();
 
@@ -138,8 +147,8 @@ fn staleness_commits_and_search() {
     assert_eq!(ids(&index, &format!("linked:{}", high.id)), vec![low.id.clone()]);
     assert_eq!(ids(&index, &format!("commit:{}", &c2[..8])), vec![task.id.clone()]);
     assert_eq!(ids(&index, "has:commits"), vec![task.id.clone()]);
-    assert_eq!(ids(&index, "kind:task status:todo is:open"), vec![task.id.clone()]);
-    assert_eq!(ids(&index, "created:<1d kind:note"), vec![moved.id.clone()]);
+    assert_eq!(ids(&index, "tag:task status:todo is:open"), vec![task.id.clone()]);
+    assert_eq!(ids(&index, "created:<1d tag:note"), vec![moved.id.clone()]);
     assert!(ids(&index, "created:>1d").is_empty());
 
     // Text.
@@ -149,25 +158,38 @@ fn staleness_commits_and_search() {
     assert_eq!(ids(&index, "\"no links here\""), vec![task.id.clone()]);
     assert_eq!(ids(&index, &task.id), vec![task.id.clone()], "search by id");
 
-    // Status change and replies.
+    // Status change and comments, nested.
     let mut t = f.read(&task.id).unwrap();
     t.status = Some(Status::Done);
     f.save(&t).unwrap();
-    let reply = Post::new_reply(f.new_id(), Kind::Reply, task.id.clone(), None, Author::agent("claude-code", "opus"), "Done in the commit.".into());
-    f.create(&reply).unwrap();
+    let c1 = comment(&f, &task.id, claude(), "Done in the commit.");
+    let c2 = comment(&f, &c1.id, Author::human("Ana", None), "Thanks.");
     let index = Index::load(f.clone()).unwrap();
-    assert!(ids(&index, "kind:task is:open").is_empty());
-    assert_eq!(ids(&index, "tag:sync kind:reply"), vec![reply.id.clone()], "replies inherit tags");
-    assert_eq!(ids(&index, "author:agent"), vec![reply.id.clone()]);
-    assert_eq!(index.get(&task.id).unwrap().replies.len(), 1);
+    assert!(ids(&index, "tag:task is:open").is_empty());
+    assert_eq!(ids(&index, "author:agent"), vec![c1.id.clone()]);
+    assert_eq!(ids(&index, &format!("on:{}", task.id)), vec![c1.id.clone()]);
+    assert_eq!(ids(&index, "is:comment"), sorted(vec![c1.id.clone(), c2.id.clone()]));
+    assert_eq!(index.get(&task.id).unwrap().comments.len(), 1);
+    assert_eq!(index.root_of(index.get(&c2.id).unwrap()).id(), task.id);
+    assert_eq!(index.get(&task.id).unwrap().last_active, c2.created.max(task.created));
+    assert!(ids(&index, "has:comments").contains(&task.id));
 
-    // Drafts only on request.
-    let mut d = root(&f, Kind::Note, "Draft idea", &["ui"], "z");
-    d.draft = true;
-    f.save(&d).unwrap();
+    // Waiting on the user until a human comments anywhere under it.
+    let mut ask = Post::new(f.new_id(), Some("Keep three retries?".into()), vec!["question".into()], claude(), String::new());
+    ask.to = Some("user".into());
+    ask.fields = vec![("priority".into(), Value::Str("High".into())), ("estimate".into(), Value::Num("2".into()))];
+    f.create(&ask).unwrap();
     let index = Index::load(f.clone()).unwrap();
-    assert!(!ids(&index, "kind:note depth:2").contains(&d.id));
-    assert_eq!(ids(&index, "is:draft"), vec![d.id.clone()]);
+    assert_eq!(ids(&index, "is:waiting to:user"), vec![ask.id.clone()]);
+    assert_eq!(ids(&index, "priority:high"), vec![ask.id.clone()]);
+    assert_eq!(ids(&index, "has:estimate -priority:low"), vec![ask.id.clone()]);
+    let mine = comment(&f, &ask.id, claude(), "Still waiting.");
+    let index = Index::load(f.clone()).unwrap();
+    assert!(index.get(&ask.id).unwrap().waiting, "Claude's own comment doesn't answer it");
+    comment(&f, &mine.id, Author::human("Ana", None), "Yes, keep three.");
+    let index = Index::load(f.clone()).unwrap();
+    assert!(!index.get(&ask.id).unwrap().waiting);
+    assert!(ids(&index, "is:waiting").is_empty());
 
     // Quick open.
     let q = search::quick_open(&[&index], "raise retr", 5);
@@ -181,7 +203,7 @@ fn works_without_git() {
     let dir = std::env::temp_dir().join(format!("forumia-nogit-{}", forum_core::id::generate()));
     std::fs::create_dir_all(&dir).unwrap();
     let f = Forum::init(&dir, "plain").unwrap();
-    let p = root(&f, Kind::Note, "Hello", &[], "[[src/x.rs@abcdef1]]");
+    let p = root(&f, &[], "Hello", "[[src/x.rs@abcdef1]]");
     let index = Index::load(f).unwrap();
     assert!(!index.has_git);
     assert_eq!(index.get(&p.id).unwrap().level(), 0, "unknown is not stale");
