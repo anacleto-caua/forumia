@@ -10,7 +10,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | --- | --- | --- | --- |
 | T0 | Project manager setup | done | manager |
 | T1 | Design spec: storage, post format, links, derived state, architecture, agent side, app, build plan (DESIGN.md) | done | manager |
-| T2 | Core (Rust): model, read and write, link grammar, validator, tests | todo | |
+| T2 | Core (Rust): model, read and write, link grammar, validator, tests | done | manager |
 | T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | todo | |
 | T4 | CLI (`forum`), including `tracker` and `import tracker` | todo | |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | todo | |
@@ -51,3 +51,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: project set up with the project-manager workflow.
 - 2026-12-22: T1 design written to DESIGN.md; build plan T2–T9 recorded, three questions open for the user.
 - 2026-12-22: T10 design revised after user review: Rust core, query language, depth levels, tasks move into the forum, Tokyo Night Storm.
+- 2026-12-22: T2 core crate `forum-core`: model, frontmatter read/write (strict, CRLF-safe), link grammar with code skipping and pinning, config, store with atomic writes, validation; 22 tests pass.

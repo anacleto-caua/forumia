@@ -5,3 +5,11 @@
 .env
 .env.*
 !.env.example
+
+# Build output and dependencies
+/target/
+node_modules/
+/app/dist/
+
+# forumia's own index cache
+.forum/.cache/

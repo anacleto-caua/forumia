@@ -42,7 +42,8 @@ Each repo that uses forumia has a `.forum/` folder, committed with the code:
   touch the same file, so there are no merge conflicts.
 - **IDs** are 6 random characters from Crockford base32 (`7k3m9q`), not
   sequential numbers: agents in separate worktrees or branches would collide
-  on `T12`. Written as `#7k3m9q` in prose and `[[7k3m9q]]` as a link.
+  on `T12`. An ID always contains a digit, so `[[answer]]` is never read as
+  a post. Written as `#7k3m9q` in prose and `[[7k3m9q]]` as a link.
 - **A workspace** is a list of repos with a `.forum/` folder. The app and
   `forum --workspace` search them together. Each forum's `name` is its prefix
   in cross-forum links (`[[around:7k3m9q]]`).
