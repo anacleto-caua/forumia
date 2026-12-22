@@ -1,0 +1,284 @@
+/* Tokyo Night Storm, the palette from firefox-homepage and the terminal.
+   Colour carries meaning (kind, status, stale), not decoration. */
+:root {
+  --bg-deep: #16161e;
+  --bg-dark: #1f2335;
+  --bg: #24283b;
+  --highlight: #292e42;
+  --line: #2f344d;
+  --fg: #c0caf5;
+  --fg-dim: #a9b1d6;
+  --muted: #565f89;
+  --dim: #3b4261;
+  --blue: #7aa2f7;
+  --cyan: #7dcfff;
+  --magenta: #bb9af7;
+  --pink: #ff007c;
+  --red: #f7768e;
+  --orange: #ff9e64;
+  --yellow: #e0af68;
+  --green: #9ece6a;
+  --teal: #73daca;
+
+  --k-task: var(--blue);
+  --k-question: var(--yellow);
+  --k-decision: var(--magenta);
+  --k-finding: var(--teal);
+  --k-note: var(--fg-dim);
+  --k-answer: var(--green);
+  --k-reply: var(--muted);
+
+  --mono: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+  --sans: "Inter", "Segoe UI", system-ui, sans-serif;
+  --radius: 6px;
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  background: var(--bg-dark);
+  color: var(--fg);
+  font: 14px/1.5 var(--sans);
+  overflow: hidden;
+}
+
+#app {
+  height: 100%;
+}
+
+button {
+  font: inherit;
+  color: inherit;
+  background: var(--highlight);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 3px 10px;
+  cursor: pointer;
+}
+button:hover {
+  border-color: var(--blue);
+}
+button.primary {
+  background: var(--blue);
+  color: var(--bg-deep);
+  border-color: var(--blue);
+  font-weight: 600;
+}
+button.ghost {
+  background: none;
+  border-color: transparent;
+}
+button.ghost:hover {
+  background: var(--highlight);
+}
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+input,
+textarea,
+select {
+  font: inherit;
+  color: var(--fg);
+  background: var(--bg-deep);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 6px 9px;
+  outline: none;
+}
+input:focus,
+textarea:focus,
+select:focus {
+  border-color: var(--blue);
+}
+textarea {
+  resize: vertical;
+  font-family: var(--mono);
+  font-size: 13px;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--dim);
+  border-radius: 5px;
+  border: 2px solid var(--bg-dark);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-size: 12.5px;
+}
+.muted {
+  color: var(--muted);
+}
+.dim {
+  color: var(--fg-dim);
+}
+
+/* kind badges */
+.kind {
+  display: inline-block;
+  font: 600 11px/18px var(--mono);
+  padding: 0 6px;
+  border-radius: 4px;
+  border: 1px solid currentColor;
+  text-transform: lowercase;
+  white-space: nowrap;
+}
+.kind.task { color: var(--k-task); }
+.kind.question { color: var(--k-question); }
+.kind.decision { color: var(--k-decision); }
+.kind.finding { color: var(--k-finding); }
+.kind.note { color: var(--k-note); }
+.kind.answer { color: var(--k-answer); }
+.kind.reply { color: var(--k-reply); }
+
+.status {
+  font: 11px/18px var(--mono);
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--highlight);
+  color: var(--fg-dim);
+  white-space: nowrap;
+}
+.status.doing { color: var(--blue); }
+.status.blocked { color: var(--red); }
+.status.todo { color: var(--fg-dim); }
+.status.done,
+.status.resolved { color: var(--green); }
+.status.open { color: var(--yellow); }
+
+.flag {
+  font: 11px/18px var(--mono);
+  padding: 0 5px;
+  border-radius: 4px;
+  white-space: nowrap;
+}
+.flag.stale { color: var(--orange); background: #ff9e6418; }
+.flag.gone { color: var(--red); background: #f7768e18; }
+.flag.superseded { color: var(--muted); background: #565f8930; text-decoration: line-through; }
+.flag.draft { color: var(--yellow); background: #e0af6818; }
+.flag.verified { color: var(--green); background: #9ece6a18; }
+.flag.agent { color: var(--cyan); background: #7dcfff14; }
+
+.tag {
+  font: 11.5px/18px var(--mono);
+  color: var(--teal);
+  cursor: pointer;
+}
+.tag:hover {
+  text-decoration: underline;
+}
+
+kbd {
+  font: 11px var(--mono);
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--fg-dim);
+  background: var(--bg-deep);
+}
+
+/* rendered post bodies */
+.prose {
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.prose p {
+  margin: 0 0 0.7em;
+}
+.prose :last-child {
+  margin-bottom: 0;
+}
+.prose h1,
+.prose h2,
+.prose h3 {
+  margin: 1em 0 0.4em;
+  font-size: 1.05em;
+  color: var(--blue);
+}
+.prose code {
+  font: 12.5px var(--mono);
+  background: var(--bg-deep);
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: var(--cyan);
+}
+.prose pre {
+  background: var(--bg-deep);
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  overflow-x: auto;
+  border: 1px solid var(--line);
+}
+.prose pre code {
+  background: none;
+  padding: 0;
+  color: var(--fg);
+}
+.prose a {
+  color: var(--blue);
+}
+.prose blockquote {
+  margin: 0 0 0.7em;
+  padding-left: 10px;
+  border-left: 3px solid var(--dim);
+  color: var(--fg-dim);
+}
+.prose table {
+  border-collapse: collapse;
+  margin: 0 0 0.7em;
+}
+.prose th,
+.prose td {
+  border: 1px solid var(--line);
+  padding: 3px 8px;
+}
+.prose ul,
+.prose ol {
+  margin: 0 0 0.7em;
+  padding-left: 1.4em;
+}
+
+/* link chips produced by forum-core's renderer */
+.chip {
+  display: inline-block;
+  font: 12.5px/1.35 var(--mono);
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 4px;
+  background: var(--highlight);
+  border: 1px solid var(--line);
+  color: var(--blue);
+  text-decoration: none;
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+.chip:hover {
+  border-color: currentColor;
+}
+.chip.post { color: var(--magenta); font-family: var(--sans); font-size: 13px; }
+.chip.post.missing { color: var(--red); text-decoration: line-through; }
+.chip.post.superseded { color: var(--muted); text-decoration: line-through; }
+.chip.file { color: var(--cyan); }
+.chip.commit { color: var(--yellow); }
+.chip.stale { color: var(--orange); border-style: dashed; }
+.chip.gone { color: var(--red); border-style: dashed; text-decoration: line-through; }

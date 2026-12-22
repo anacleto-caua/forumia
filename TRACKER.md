@@ -14,7 +14,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | done | manager |
 | T4 | CLI (`forum`), including `tracker` and `import tracker` | done | manager |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | done | manager |
-| T6 | App shell: workspace, search, thread view, live reload | todo | |
+| T6 | App shell: workspace, search, thread view, live reload | done | manager |
 | T7 | Graph view | todo | |
 | T8 | Compose, reply, review queue, task board | todo | |
 | T9 | Design pass on the app in Tokyo Night Storm | todo | |
@@ -40,6 +40,8 @@ A local forum for software projects that humans and AI agents both read and writ
 | 2026-12-22 | App look: Tokyo Night Storm, from firefox-homepage | User's choice |
 | 2026-12-22 | Own in-memory search (inverted index + typo matching), no tantivy | Meets every speed budget at 5k posts (keystroke 3 ms, cold text search 28 ms); one less heavy dependency |
 | 2026-12-22 | A Bash PreToolUse hook records the subagent and its transcript per session; `forum` reads the model from the transcript | Live test: no hook input or env var carries the model; transcripts do, per subagent |
+| 2026-12-22 | npm Tauri packages pinned to the Rust crates' minor versions (api ~2.12, dialog ~2.8, opener ~2.7) | Tauri refuses to build with mismatched minors, and the Rust side is held at what rustc 1.91 allows |
+| 2026-12-22 | Post bodies are rendered to HTML in Rust; raw HTML in a post shows as text, only http/https/mailto links stay live | Agents write posts; nothing an agent writes may run in the app |
 | 2026-12-22 | Workspace resolver 3 with rust-version 1.91; gix pinned by the resolver to 0.90 | gix 0.91 needs rustc 1.95; the user's toolchain is 1.91 and isn't upgraded without asking |
 | 2026-12-22 | Viewer is a Tauri + Svelte desktop app, built as a core part, not an afterthought | The user searches and browses it daily; fits the workspace's local, no-server rule |
 
@@ -59,3 +61,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T4 `forum` CLI: init, search (+ --all over the workspace), show, about, new, reply, status, accept, supersede, verify, approve, discard, tag, tracker, check, digest, import tracker, workspace, hook, install claude, help-query. Hooks checked against the docs. Imported forumia's own TRACKER.md as a test (13 tasks, 15 decisions, 3 open). Release binary: hook 58 ms end to end, of which 29 ms is process start. 40 tests.
 - 2026-12-22: T11 checked: the CLI test runs a task from creation through doing, a `<id>:` commit listed under it, stale detection, done, and the tracker log.
 - 2026-12-22: T5 verified live with headless Claude sessions in a scratch repo: the SessionStart digest and the per-file PostToolUse note reach the model; a main-agent post records claude-sonnet-5-5, a subagent's records claude-haiku-5-5 with role general-purpose. `forum.exe` installed to ~/.local/bin (on PATH). Installing into forumia itself happens with the switch in T12.
+- 2026-12-22: T6 app shell (Tauri 2 + Svelte 5): workspace from the shared workspace file, search bar with Tab completion, filter chips and depth switch, results, threads with rendered bodies and link chips, side panel with code at the pinned commit, HEAD and the diff, commit view, quick-open, tracker view, live reload via a file watcher. Driven over CDP on a demo forum (scratch clone of forumia with its tracker imported): search, completion, thread, file chip and a CLI-written post appearing live all checked. svelte-check 0/0.

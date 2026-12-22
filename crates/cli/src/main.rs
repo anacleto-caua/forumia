@@ -232,44 +232,16 @@ fn author(as_human: bool, f: Option<&Forum>) -> Author {
         a.session = session;
         return a;
     }
-    let git = |k: &str| {
-        std::process::Command::new("git")
-            .args(["config", k])
-            .output()
-            .ok()
-            .filter(|o| o.status.success())
-            .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
-            .filter(|s| !s.is_empty())
-    };
-    let name = git("user.name").or_else(|| env("USERNAME")).or_else(|| env("USER")).unwrap_or_else(|| "someone".into());
-    Author::human(name, git("user.email"))
+    forum_core::ops::human_author(&std::env::current_dir().unwrap_or_default())
 }
 
-/// Pin file links to HEAD and warn about links that point at uncommitted
-/// changes or at posts that don't exist.
+/// Pin file links to HEAD and print any warnings.
 fn prepare_body(f: &Forum, body: &str) -> String {
-    let body = body.trim().replace("\r\n", "\n");
-    let Some(git) = Git::open(&f.root) else { return body };
-    let Some(head) = git.head() else { return body };
-    let short = head.to_hex_with_len(10).to_string();
-    let (pinned, paths) = links::pin(&body, f.name(), &short);
-    for p in paths {
-        if git.dirty(&f.root, &p) {
-            eprintln!("forum: warning: {p} differs from HEAD; its link is pinned to {short}, which may not match what you saw");
-        }
+    let (body, warnings) = forum_core::ops::prepare_body(f, body);
+    for w in warnings {
+        eprintln!("forum: warning: {w}");
     }
-    let (ls, bad) = links::scan(&pinned);
-    for b in bad {
-        eprintln!("forum: warning: {} is not a valid link ({})", b.text, b.reason);
-    }
-    for l in ls {
-        if let links::Target::Post(id) = &l.target {
-            if l.is_local(f.name()) && !f.exists(id) {
-                eprintln!("forum: warning: [[{id}]] links to a post that does not exist");
-            }
-        }
-    }
-    pinned
+    body
 }
 
 fn resolve_id(f: &Forum, id: &str) -> Result<String> {
