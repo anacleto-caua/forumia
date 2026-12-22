@@ -40,7 +40,7 @@ echo "recorder did not start" >&2; exit 1
 """
 
 AFTER = """
-pkill -x claude; sleep 3; pkill -f /opt/recorder.py
+pkill -x claude; sleep 3; pkill -f "/opt/[r]ecorder.py"
 cd /app; P=/logs/agent/project; START=$(cat $P/start-commit.txt)
 git status --porcelain --untracked-files=all > $P/status.txt
 git log --format='%H %aI %s' $START..HEAD > $P/new-commits.txt

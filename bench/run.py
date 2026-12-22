@@ -1,6 +1,6 @@
 """Runs one batch of attempts, one container each, then records them.
 
-    python run.py <batch> <model> <project>-<arm> [...]
+    .venv/Scripts/python run.py <batch> <model> <project>-<arm> [...]
 
 Spends the user's subscription. The token is read from the environment or the
 Windows user environment, handed to Harbor's process only, and searched for in
