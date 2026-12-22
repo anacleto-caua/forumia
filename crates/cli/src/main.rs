@@ -16,7 +16,7 @@ use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
 #[derive(Parser)]
-#[command(name = "forum", version, about = "A forum in your repo for you and your agents", max_term_width = 100)]
+#[command(name = "forum", version, about = "A structured memory in your repo, for your agent and you", max_term_width = 100)]
 struct Cli {
     /// Use the forum of this folder instead of the current one.
     #[arg(long, global = true, value_name = "DIR")]

@@ -1,6 +1,6 @@
 //! Speed check for DESIGN.md §7: 5,000 generated entries in a temporary git
 //! repo, three code links each, a third of them comments. Run with
-//! `cargo run --release -p forum-core --example bench [posts]`.
+//! `cargo run --release -p forum-core --example bench [entries]`.
 
 // The same allocator as the `forum` binary and the app, so the times match theirs.
 #[global_allocator]
@@ -63,7 +63,7 @@ fn main() {
     let mut r = fastrand::Rng::with_seed(7);
     let kinds = ["task", "question", "decision", "finding", "note"];
     let mut roots: Vec<String> = Vec::new();
-    time(&format!("write {n} posts"), || {
+    time(&format!("write {n} entries"), || {
         for i in 0..n {
             let links: String = (0..3)
                 .map(|_| {
@@ -136,7 +136,7 @@ fn main() {
     git(&dir, &["commit", "-qam", "change"]);
     let index = time("index after HEAD moved (staleness redone)", || Index::load(f.clone()).unwrap());
     let stale = index.entries.iter().filter(|e| e.is_stale()).count();
-    println!("{:<48} {stale} stale posts", "");
+    println!("{:<48} {stale} stale entries", "");
 
     if std::env::var("KEEP").is_ok() { println!("kept {}", dir.display()); } else { std::fs::remove_dir_all(&dir).ok(); }
 }
