@@ -16,7 +16,8 @@
       "Bash(git log*)",
       "Bash(git add *)",
       "Bash(git commit *)",
-      "Bash(forum *)"
+      "Bash(./target/release/forum.exe *)",
+      "PowerShell(./target/release/forum.exe *)"
     ]
   },
   "hooks": {
@@ -25,7 +26,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "forum hook session-start",
+            "command": "\"$CLAUDE_PROJECT_DIR/target/release/forum.exe\" hook session-start",
             "timeout": 10
           }
         ]
@@ -37,7 +38,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "forum hook pre-tool-use",
+            "command": "\"$CLAUDE_PROJECT_DIR/target/release/forum.exe\" hook pre-tool-use",
             "timeout": 10
           }
         ]
@@ -49,7 +50,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "forum hook post-tool-use",
+            "command": "\"$CLAUDE_PROJECT_DIR/target/release/forum.exe\" hook post-tool-use",
             "timeout": 10
           }
         ]

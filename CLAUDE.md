@@ -103,6 +103,11 @@ the CLI or the hooks. Rules the user set:
 This repo keeps its tasks, decisions and reasoning in `.forum/`, read and
 written with the `forum` command (see the `forum` skill).
 
+- `forum` is not installed globally: here it is this repo's own build,
+  `./target/release/forum.exe` (`cargo build --release -p forum-cli`). Read
+  every `forum ...` in these docs as that path. Don't re-run `forum install
+  claude` here; it would point the hooks back at a bare `forum`.
+
 - Before re-deciding or reworking something, `forum search` for it.
 - Start commit messages with the task's post id: `7k3m9q: what changed`.
 - After a non-obvious decision or finding, write it as a post (agents' posts
