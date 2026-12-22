@@ -11,7 +11,7 @@ A local forum for software projects that humans and AI agents both read and writ
 | T0 | Project manager setup | done | manager |
 | T1 | Design spec: storage, post format, links, derived state, architecture, agent side, app, build plan (DESIGN.md) | done | manager |
 | T2 | Core (Rust): model, read and write, link grammar, validator, tests | done | manager |
-| T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | todo | |
+| T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | done | manager |
 | T4 | CLI (`forum`), including `tracker` and `import tracker` | todo | |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | todo | |
 | T6 | App shell: workspace, search, thread view, live reload | todo | |
@@ -38,6 +38,8 @@ A local forum for software projects that humans and AI agents both read and writ
 | 2026-12-22 | One query language (filters for date, tag, file, commit, links, state) shared by CLI, hooks and app | User wants rich search; one grammar means agents and the app agree |
 | 2026-12-22 | Tasks become `task` posts and the tracker a generated view; commits start with the task's post ID | TRACKER.md came from the user's own skill, which they plan to rework; one record instead of two |
 | 2026-12-22 | App look: Tokyo Night Storm, from firefox-homepage | User's choice |
+| 2026-12-22 | Own in-memory search (inverted index + typo matching), no tantivy | Meets every speed budget at 5k posts (keystroke 3 ms, cold text search 28 ms); one less heavy dependency |
+| 2026-12-22 | Workspace resolver 3 with rust-version 1.91; gix pinned by the resolver to 0.90 | gix 0.91 needs rustc 1.95; the user's toolchain is 1.91 and isn't upgraded without asking |
 | 2026-12-22 | Viewer is a Tauri + Svelte desktop app, built as a core part, not an afterthought | The user searches and browses it daily; fits the workspace's local, no-server rule |
 
 ## Open
@@ -52,3 +54,4 @@ A local forum for software projects that humans and AI agents both read and writ
 - 2026-12-22: T1 design written to DESIGN.md; build plan T2–T9 recorded, three questions open for the user.
 - 2026-12-22: T10 design revised after user review: Rust core, query language, depth levels, tasks move into the forum, Tokyo Night Storm.
 - 2026-12-22: T2 core crate `forum-core`: model, frontmatter read/write (strict, CRLF-safe), link grammar with code skipping and pinning, config, store with atomic writes, validation; 22 tests pass.
+- 2026-12-22: T3 index (postcard snapshot, per-post anchor cache, incremental commit log), query language, search with depth and ranking, quick-open, vocab cache. 5k-post bench: cold load 20 ms, hook path 23 ms, cold text search 28 ms, keystroke search 3 ms, staleness after HEAD move 206 ms. 37 tests.

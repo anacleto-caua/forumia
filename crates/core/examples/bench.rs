@@ -1,0 +1,125 @@
+//! Speed check for DESIGN.md §7: 5,000 generated posts in a temporary git
+//! repo, three file links each. Run with
+//! `cargo run --release -p forum-core --example bench [posts]`.
+
+use forum_core::index::Index;
+use forum_core::model::{Author, Kind, Post};
+use forum_core::search::{self, Options};
+use forum_core::{query, Forum};
+use std::path::Path;
+use std::process::Command;
+use std::time::Instant;
+
+fn git(dir: &Path, args: &[&str]) -> String {
+    let out = Command::new("git")
+        .arg("-C")
+        .arg(dir)
+        .args(["-c", "user.name=B", "-c", "user.email=b@b", "-c", "core.autocrlf=false"])
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    String::from_utf8_lossy(&out.stdout).trim().to_string()
+}
+
+const WORDS: &[&str] = &[
+    "pairing", "retry", "timeout", "sync", "record", "device", "library", "download", "index", "search",
+    "render", "thread", "commit", "branch", "cache", "snapshot", "parser", "token", "query", "filter",
+    "graph", "layout", "window", "socket", "handshake", "protocol", "schema", "migration", "upload", "queue",
+];
+
+fn sentence(r: &mut fastrand::Rng, n: usize) -> String {
+    (0..n).map(|_| WORDS[r.usize(..WORDS.len())]).collect::<Vec<_>>().join(" ")
+}
+
+fn time<T>(label: &str, f: impl FnOnce() -> T) -> T {
+    let t = Instant::now();
+    let v = f();
+    println!("{label:<48} {:>8.1} ms", t.elapsed().as_secs_f64() * 1000.0);
+    v
+}
+
+fn main() {
+    let n: usize = std::env::args().nth(1).and_then(|s| s.parse().ok()).unwrap_or(5000);
+    let dir = std::env::temp_dir().join(format!("forumia-bench-{}", forum_core::id::generate()));
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    let files = 200;
+    for i in 0..files {
+        let body: String = (1..=200).map(|l| format!("fn f{l}() {{ /* file {i} line {l} */ }}\n")).collect();
+        std::fs::write(dir.join(format!("src/m{i}.rs")), body).unwrap();
+    }
+    git(&dir, &["add", "-A"]);
+    git(&dir, &["commit", "-qm", "init"]);
+    let sha = git(&dir, &["rev-parse", "--short=10", "HEAD"]);
+
+    let mut forum = Forum::init(&dir, "bench").unwrap();
+    forum.config.tags = (0..20).map(|i| format!("t{i}")).collect();
+    forum.save_config().unwrap();
+
+    let mut r = fastrand::Rng::with_seed(7);
+    let kinds = [Kind::Task, Kind::Question, Kind::Decision, Kind::Finding, Kind::Note];
+    let mut roots: Vec<String> = Vec::new();
+    time(&format!("write {n} posts"), || {
+        for i in 0..n {
+            let links: String = (0..3)
+                .map(|_| {
+                    let f = r.usize(..files);
+                    let a = r.u32(1..190);
+                    format!("[[src/m{f}.rs#L{a}-{}@{sha}]] ", a + r.u32(0..10))
+                })
+                .collect();
+            let body = format!("{}\n\n{links}\n\n{}", sentence(&mut r, 60), sentence(&mut r, 60));
+            let post = if i % 3 == 2 && !roots.is_empty() {
+                let t = roots[r.usize(..roots.len())].clone();
+                Post::new_reply(forum.new_id(), Kind::Reply, t, None, Author::agent("claude-code", "opus"), body)
+            } else {
+                let tags = vec![format!("t{}", r.usize(..20))];
+                let p = Post::new_root(forum.new_id(), kinds[r.usize(..5)], sentence(&mut r, 6), tags, Author::human("B", None), body);
+                roots.push(p.id.clone());
+                p
+            };
+            forum.create(&post).unwrap();
+        }
+    });
+
+    let f = Forum::open(&dir).unwrap();
+    time("index, no snapshot (first run)", || Index::load(f.clone()).unwrap());
+    let index = time("index from snapshot (cold path)", || Index::load(f.clone()).unwrap());
+    time("vocab build (first text search)", || index.vocab().tokens.len());
+    time("cold text search: load + cached vocab + search", || {
+        let i = Index::load(f.clone()).unwrap();
+        let q = query::parse("pairing timeout").unwrap();
+        search::search(&[&i], &q, &Options::default()).hits.len()
+    });
+
+    let opts = Options::default();
+    let run = |q: &str| {
+        let q = query::parse(q).unwrap();
+        search::search(&[&index], &q, &opts).hits.len()
+    };
+    for q in ["pairing", "pairing timeout", "handshke protocl", "tag:t3 kind:task", "file:src/m7.rs#L50", "file:src/m1*.rs created:<30d"] {
+        let hits = time(&format!("search {q:?}"), || run(q));
+        println!("{:<48} {hits} hits", "");
+    }
+    time("quick open \"pair ret\"", || search::quick_open(&[&index], "pair ret", 20).len());
+
+    // Hook path: everything a `forum about <file>` run does, cold.
+    time("hook path: load snapshot + file: filter", || {
+        let i = Index::load(f.clone()).unwrap();
+        let q = query::parse("file:src/m9.rs").unwrap();
+        search::search(&[&i], &q, &opts).hits.len()
+    });
+
+    // Move HEAD: change 20 files, so their links go through the diff.
+    for i in 0..20 {
+        let body: String = (1..=200).map(|l| format!("fn g{l}() {{ /* changed {i} {l} */ }}\n")).collect();
+        std::fs::write(dir.join(format!("src/m{i}.rs")), body).unwrap();
+    }
+    git(&dir, &["commit", "-qam", "change"]);
+    let index = time("index after HEAD moved (staleness redone)", || Index::load(f.clone()).unwrap());
+    let stale = index.entries.iter().filter(|e| e.is_stale()).count();
+    println!("{:<48} {stale} stale posts", "");
+
+    if std::env::var("KEEP").is_ok() { println!("kept {}", dir.display()); } else { std::fs::remove_dir_all(&dir).ok(); }
+}

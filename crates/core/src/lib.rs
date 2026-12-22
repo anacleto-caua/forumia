@@ -6,14 +6,21 @@
 pub mod config;
 pub mod error;
 pub mod frontmatter;
+pub mod git;
 pub mod id;
+pub mod index;
 pub mod links;
 pub mod model;
+pub mod query;
+pub mod search;
+pub mod stale;
 pub mod store;
+pub mod text;
 pub mod validate;
 
 pub use config::Config;
 pub use error::{Error, Result};
+pub use index::{Entry, Index};
 pub use links::{Link, Target};
 pub use model::{Author, AuthorKind, Kind, Post, Source, Status, Verified};
 pub use store::Forum;
