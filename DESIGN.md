@@ -56,10 +56,10 @@ Each repo that uses forumia has a `.forum/` folder, committed with the code:
 - **One file per entry**, comments included. Two writers never touch the same
   file, so there are no merge conflicts.
 - **IDs** are 6 random characters from Crockford base32 (`7k3m9q`), always
-  with a digit. Written as `#7k3m9q` in prose and `[[7k3m9q]]` as a link.
+  with a digit. Written as `7k3m9q` in a link field and `[[7k3m9q]]` as a mention in a body.
 - **A workspace** is a list of repos with a `.forum/` folder. The app and
   `forum --workspace` search them together. Each forum's `name` is its prefix
-  in cross-forum links (`[[around:7k3m9q]]`).
+  in cross-forum links (`around:7k3m9q`).
 - **Tags are free.** Any tag can be used in any repo. To keep `sync` and
   `syncing` from splitting a subject, `forum new` warns when a new tag is close
   to an existing one and names it.
@@ -74,11 +74,11 @@ author:
   tool: claude-code
   model: claude-opus-5-5
 created: 2026-12-22T14:03:00Z
-kind: question
 title: Why does pairing retry three times before giving up?
-tags: [sync, pairing]
+tags: [question, sync, pairing]
 to: user
 files: [src/pair.rs#L40-72@a1b2c3d]
+links: [k2v8xa]
 ---
 
 The handshake retries three times before returning `PairTimeout`. Is the
@@ -95,15 +95,25 @@ optional, and fields may come in any order.
 | Field | Meaning |
 | --- | --- |
 | `id`, `author`, `created` | Filled in by the tool. `author` is `{kind: human, name, email}` or `{kind: agent, tool, model, role?, session?}`. |
-| `kind` | A free word. The tool gives meaning to `task`, `decision`, `question` and `comment` (below); any other kind is a label for search and colour. |
 | `title` | One line. An entry without one shows the start of its body. |
-| `tags` | Free tags. |
-| `status` | Free word; `task` uses `todo`, `doing`, `done`, `blocked`, and `open`/`resolved` close a question or any entry. |
-| `on` | The entry this one comments on. Makes it a comment (kind defaults to `comment`). |
+| `tags` | Free tags, and the only way to classify an entry (decision rbvr1g). A few are reserved and change what the tool does: `task`, `decision`, `question` (below). |
+| `status` | Used by `task` (`todo`, `doing`, `done`, `blocked`) and by entries that wait or can be closed (`open`, `resolved`). Absent elsewhere. |
+| `on` | The entry this one comments on. Makes it a comment. |
 | `to` | Who the entry is addressed to: `user`, or a person's name. It waits on them (§4). |
-| `files` | Code citations: `path`, `path#L40-72`, each pinned to a commit by the tool. Checked for staleness. |
+| `files` | The code the entry is about: `path` or `path#L40-72`, each pinned to a commit by the tool. Checked for staleness. |
+| `links` | Related entries (`k2v8xa`, `around:9xq2m1`) and commits (`@a1b2c3d`). |
 | `supersedes` | IDs this entry replaces. |
 | `source` | `{session?, excerpt}`: where Claude learned it. The excerpt is the record; the session link may break. |
+
+### Reserved tags
+
+| Tag | What the tool does |
+| --- | --- |
+| `task` | Has a status, collects commits, shows on the board and in the tracker. |
+| `decision` | Never resolved; replaced only by superseding it. Listed in the tracker. |
+| `question` | Open until `resolved`; listed in the tracker. |
+
+Any other tag is a label for search, grouping and colour.
 
 ### Fields of your own
 
@@ -137,19 +147,27 @@ allowed; the app shows them nested under the entry they hang from.
 
 ### Links
 
-Links go in the body, inside `[[ ]]`, with an optional `|label`:
+Every link that means something lives in the front matter, so the front
+matter alone is the whole graph: the index, staleness checks and a plain grep
+never read the body (decision ).
 
-| Link | Points to |
+| Field | Link |
 | --- | --- |
-| `[[7k3m9q]]` | an entry |
-| `[[@a1b2c3d]]` | a commit |
-| `[[src/sync.rs#L40-72]]` | code, pinned to `HEAD` by the tool |
-| `[[around:7k3m9q]]` | the same, in another forum of the workspace |
+| `on` | the entry this comments on |
+| `supersedes` | entries this replaces |
+| `files` | code the entry is about, pinned to a commit |
+| `links` | related entries and commits |
 
-Code cited in the body and code in `files` are treated the same; `files` is
-the place for the code an entry is *about*, so it can be listed and checked
-without reading the body. The tool warns when a cited file has uncommitted
-changes.
+Link syntax inside those fields: `7k3m9q` an entry, `@a1b2c3d` a commit,
+`src/sync.rs#L40-72` code (the tool adds `@<HEAD>`), and a `around:` prefix for
+another forum of the workspace.
+
+In the body, `[[ ]]` (with an optional `|label`) is a clickable mention in the
+text and nothing more. When an entry is written, the tool copies each body
+mention that is missing from the front matter into `links` (code mentions go
+into `files`), so the prose and the structure can't drift apart. Nothing is
+ever extracted from the body later. The tool warns when cited code has
+uncommitted changes.
 
 A commit message that starts with an entry ID (`7k3m9q: add parser`) belongs
 to that task. The index reads `git log` incrementally, so a task lists its
@@ -190,7 +208,7 @@ negates, a comma means OR inside one filter.
 | Term | Matches |
 | --- | --- |
 | `pairing timeout`, `"exact phrase"` | text in title, body and excerpt |
-| `kind:task`, `tag:sync`, `status:doing` | those fields |
+| `tag:task`, `tag:sync,ui`, `status:doing` | those fields |
 | `to:user`, `on:7k3m9q` | addressed to; comments on |
 | `<field>:<value>` | any field of your own, e.g. `priority:high` |
 | `author:agent`, `author:human`, `author:cauã`, `model:opus` | who wrote it |
@@ -203,12 +221,12 @@ negates, a comma means OR inside one filter.
 | `is:waiting`, `is:open`, `is:stale`, `is:superseded`, `is:gone`, `is:root` | derived state |
 | `forum:around`, `depth:1`, `sort:new\|old\|active` | scope and order |
 
-Examples: `is:waiting to:user`, `kind:decision tag:sync created:2026-11`,
+Examples: `is:waiting to:user`, `tag:decision tag:sync created:2026-11`,
 `file:src/pair.rs is:open`.
 
 ## 6. Tasks and the tracker
 
-Tasks are entries of kind `task`, in the same files and the same commands.
+Tasks are entries tagged `task`, in the same files and the same commands.
 
 | Overview section | From |
 | --- | --- |
@@ -271,8 +289,9 @@ machine adds about 29 ms.
 forum search <query> [--depth 0|1|2] [--json]
 forum show <id>                     an entry with its comments, compact
 forum about <path>[#Lx-y]           entries citing this code (= search file:…)
-forum new [kind] --title … [--tags a,b] [--to user] [--file path#L1-9]
-          [--set field=value] [--supersedes id] < body    prints the new ID
+forum new --title … [--tags task,x] [--to user] [--file path#L1-9]
+          [--link id|@sha] [--set field=value] [--supersedes id] < body
+                                    prints the new ID
 forum comment <id> < body           a comment on an entry
 forum status <id> <status>
 forum supersede <old-id> <new-id>
@@ -322,7 +341,7 @@ retry…`); `--json` gives full records.
 
 - **Layout**:
   - left rail: forums, **Waiting on you** (with its count), saved searches,
-    tags, kinds
+    tags (reserved ones first)
   - centre: results, an entry with its comments, or the task board
   - right panel: what the selected citation points to (code at the pinned
     commit with the range highlighted, a commit's diff, what changed since for
@@ -341,7 +360,7 @@ retry…`); `--json` gives full records.
   `field: value` lines).
 - **Live**: an entry Claude writes appears while you look.
 - **Look**: Tokyo Night Storm (decision c8v1re), dense and quiet; colour
-  carries meaning (kind, status, stale, waiting).
+  carries meaning (reserved tag, status, stale, waiting).
 
 The review queue, the approve/discard keys and the verify badge are removed.
 
@@ -349,7 +368,7 @@ The review queue, the approve/discard keys and the verify badge are removed.
 
 | Step | What |
 | --- | --- |
-| 1 | Core model: open fields, `on`, `to`, `files`; free tags; remove threads (`thread`, `reply_to`, `answer`, `accepted`), drafts and `verified`. A one-off migration rewrites existing posts: replies and answers become comments (`on:`), drafts are published, `verified` and `accepted` are dropped. |
+| 1 | Core model: open fields, `on`, `to`, `files`, `links`; free tags with `task`/`decision`/`question` reserved, no `kind`; body mentions copied into the front matter on write; remove threads (`thread`, `reply_to`, `answer`, `accepted`), drafts and `verified`. A one-off migration rewrites existing posts: `kind` becomes a tag, body links move into `links`/`files`, replies and answers become comments (`on:`), drafts are published, `verified` and `accepted` are dropped. |
 | 2 | Index and search: `is:waiting`, `to:`, `on:`, `field:value`, `has:<field>`; derived state for waiting; bench still within budget. |
 | 3 | CLI, skill, CLAUDE.md snippet and hooks: `comment`, `waiting`, `--to`, `--file`, `--set`; drop `reply`, `accept`, `approve`, `discard`, `verify`; the digest leads with the user's new comments. |
 | 4 | App: Waiting on you, the entry view with nested comments and a comment box, field chips and completion; remove the review queue and verify. |
