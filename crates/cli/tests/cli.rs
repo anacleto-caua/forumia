@@ -170,3 +170,28 @@ fn hook_on_a_glob() {
     assert_eq!(run("cat src/*.rs"), "");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// `forum ... | head` closes the pipe early; that is not an error.
+#[test]
+fn closed_pipe_is_quiet() {
+    let dir = std::env::temp_dir().join(format!("forumia-pipe-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    ok(&dir, &["init", "t"]);
+    ok(&dir, &["new", "-t", "One", "-b", &"long ".repeat(5000)]);
+    for args in [&["search", "One"][..], &["tracker"], &["help-query"]] {
+        let mut child = Command::new(env!("CARGO_BIN_EXE_forum"))
+            .current_dir(&dir)
+            .args(args)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        drop(child.stdout.take());
+        let o = child.wait_with_output().unwrap();
+        assert!(o.status.success(), "{args:?}: {o:?}");
+        assert_eq!(String::from_utf8_lossy(&o.stderr), "", "{args:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
