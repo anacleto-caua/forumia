@@ -70,7 +70,7 @@
     {#if !isRoot}<span class="mono muted">{p.id}</span>{/if}
     {#if accepted === p.id}<span class="flag verified">accepted</span>{/if}
     {#if p.draft}<span class="flag draft">draft</span>{/if}
-    {#if p.verified}<span class="flag verified" title="verified by {p.verified_by}">verified</span>{/if}
+    {#if p.verified}<span class="flag verified">✓ verified by {p.verified_by}</span>{/if}
     {#if p.gone}<span class="flag gone">gone</span>{:else if p.level === 1}<span class="flag stale">stale</span>{/if}
     <span class="grow"></span>
     {#if p.draft}
@@ -78,9 +78,9 @@
       <button class="ghost" onclick={discard}>Discard</button>
     {:else if p.author_kind === "agent"}
       {#if p.verified}
-        <button class="ghost" onclick={() => act({ type: "unverify" })}>Unverify</button>
+        <button class="ghost" title="Take your verification back" onclick={() => act({ type: "unverify" })}>Unverify</button>
       {:else}
-        <button class="ghost" title="Mark as checked by you (v)" onclick={() => act({ type: "verify" })}>Verify</button>
+        <button class="primary verify" title="You checked this agent post and it holds up" onclick={() => act({ type: "verify" })}>✓ Verify</button>
       {/if}
     {/if}
     {#if p.kind === "answer" && rootKind === "question" && accepted !== p.id}
@@ -154,6 +154,11 @@
   .head button {
     font-size: 12px;
     padding: 1px 8px;
+  }
+  .head button.verify {
+    background: var(--green);
+    border-color: var(--green);
+    padding: 2px 12px;
   }
   .who {
     font-weight: 600;

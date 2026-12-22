@@ -58,6 +58,17 @@
       e.preventDefault();
       document.getElementById("reply-box")?.focus();
     } else if (e.key === "s") supersede();
+    else if (e.key === "v" && app.view === "thread" && root.author_kind === "agent" && !root.draft && !root.verified) void verifyRoot();
+  }
+
+  async function verifyRoot() {
+    if (!root) return;
+    try {
+      await api.update(root.forum, root.id, { type: "verify" });
+      await refresh();
+    } catch (e) {
+      fail(e);
+    }
   }
 </script>
 

@@ -4,7 +4,7 @@ kind: task
 title: Verify button in the post view is barely visible and doesn't read as important
 tags:
 - app
-status: todo
+status: done
 author:
   kind: agent
   tool: claude-code
