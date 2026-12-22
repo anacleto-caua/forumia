@@ -85,3 +85,10 @@ the CLI or the hooks. Rules the user set:
 - **Claude integration stays tight and cheap.** Nothing loads into context
   unless it is relevant; hooks print nothing when there is nothing to say.
 - **The goal is better project handling.** Judge features by that.
+- **Rust for logic, TypeScript only for the UI.** The user prefers Rust to
+  TypeScript; everything but the Svelte views lives in `crates/`.
+
+Environment: `cargo` is not on PATH on this machine. In bash, prefix
+`export PATH="$USERPROFILE/.cargo/bin:$PATH"`; in PowerShell,
+`$env:PATH = "$env:USERPROFILE\.cargoin;$env:PATH"`. The path contains a
+`!`, so quote it.

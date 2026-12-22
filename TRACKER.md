@@ -10,14 +10,17 @@ A local forum for software projects that humans and AI agents both read and writ
 | --- | --- | --- | --- |
 | T0 | Project manager setup | done | manager |
 | T1 | Design spec: storage, post format, links, derived state, architecture, agent side, app, build plan (DESIGN.md) | done | manager |
-| T2 | Core: schema, read and write, link grammar, validator, tests | todo | |
-| T3 | Core: index, search, ranking, staleness, speed tests on 5k generated posts | todo | |
-| T4 | CLI (`forum`) | todo | |
+| T2 | Core (Rust): model, read and write, link grammar, validator, tests | todo | |
+| T3 | Core: index, snapshot, query language, search, depth, ranking, staleness, commit links; speed tests on 5k posts | todo | |
+| T4 | CLI (`forum`), including `tracker` and `import tracker` | todo | |
 | T5 | Claude adapter: hooks, skill, installer; dogfood on forumia | todo | |
 | T6 | App shell: workspace, search, thread view, live reload | todo | |
 | T7 | Graph view | todo | |
-| T8 | Compose, reply, review queue | todo | |
-| T9 | Design pass on the app | todo | |
+| T8 | Compose, reply, review queue, task board | todo | |
+| T9 | Design pass on the app in Tokyo Night Storm | todo | |
+| T10 | Design revision: Rust core, search language, depth levels, tasks in the forum, app look | done | manager |
+| T11 | Tasks in the forum end to end: `task` kind, commit links, `forum tracker` (built within T2–T4; this row is the check) | todo | |
+| T12 | Switch forumia from `TRACKER.md` to its own forum | todo | |
 
 ## Decisions
 
@@ -29,15 +32,22 @@ A local forum for software projects that humans and AI agents both read and writ
 | 2026-12-22 | A post keeps an excerpt of its source session; the session link is optional and is expected to break | Claude Code deletes transcripts after ~30 days and they are machine-local; the excerpt is the record |
 | 2026-12-22 | The format has nothing tool-specific; Claude Code parts (hooks, session ids) live in an adapter | Keeps the forum usable by other agents and by hand |
 | 2026-12-22 | Forum lives per repo in a committed `.forum/` folder, one file per post, random 6-char IDs | Travels with the code and its branches; no merge conflicts; sequential IDs collide across worktrees |
-| 2026-12-22 | One TypeScript core shared by CLI and app; agents use the CLI through Bash, no MCP server at first | One implementation of the format; a CLI costs no context until called |
+| 2026-12-22 | Rust core and `forum` binary; TypeScript only for the Svelte UI (replaces the earlier TypeScript-core plan) | User prefers Rust; a native binary starts fast enough for a hook on every file read; one implementation of grammar and queries |
+| 2026-12-22 | Agents use the CLI through Bash, no MCP server at first | A CLI costs no context until called |
+| 2026-12-22 | Search hides by depth: 0 current, 1 adds stale, 2 adds superseded; hidden matches are counted on one line | User wants old posts less reachable, not just ranked lower; the count keeps them findable cheaply |
+| 2026-12-22 | One query language (filters for date, tag, file, commit, links, state) shared by CLI, hooks and app | User wants rich search; one grammar means agents and the app agree |
+| 2026-12-22 | Tasks become `task` posts and the tracker a generated view; commits start with the task's post ID | TRACKER.md came from the user's own skill, which they plan to rework; one record instead of two |
+| 2026-12-22 | App look: Tokyo Night Storm, from firefox-homepage | User's choice |
 | 2026-12-22 | Viewer is a Tauri + Svelte desktop app, built as a core part, not an afterthought | The user searches and browses it daily; fits the workspace's local, no-server rule |
 
 ## Open
 
-- DESIGN.md §9 is waiting on the user: move tasks into the forum or not, app look, confirm "almost no Rust".
+- The user's project-manager skill (`~/.claude/skills/project-manager`) still writes TRACKER.md and `T<n>:` commits; the user plans to rework it to use the forum.
 - Hook details in DESIGN.md §6 marked "to verify" (session/model/role fields, PostToolUse output) must be checked before T5.
+- `--depth` counts and `is:open` semantics for done tasks may need tuning once real data exists.
 
 ## Log
 
 - 2026-12-22: project set up with the project-manager workflow.
 - 2026-12-22: T1 design written to DESIGN.md; build plan T2–T9 recorded, three questions open for the user.
+- 2026-12-22: T10 design revised after user review: Rust core, query language, depth levels, tasks move into the forum, Tokyo Night Storm.
