@@ -1,0 +1,63 @@
+# Builds the `forum` CLI on a version tag (v0.1.0, ...) and attaches one
+# binary per platform to the GitHub release. The asset names are fixed: the
+# forumia skill downloads them from releases/latest/download/<name>.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            asset: forum-windows-x86_64.exe
+            exe: forum.exe
+          - os: ubuntu-latest
+            asset: forum-linux-x86_64
+            exe: forum
+          - os: macos-latest
+            asset: forum-macos-aarch64
+            exe: forum
+          - os: macos-13
+            asset: forum-macos-x86_64
+            exe: forum
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build
+        run: cargo build --release --locked -p forum-cli
+      - name: Rename
+        shell: bash
+        run: |
+          mkdir dist
+          cp "target/release/${{ matrix.exe }}" "dist/${{ matrix.asset }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.asset }}
+          path: dist/${{ matrix.asset }}
+
+  release:
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Checksums
+        run: cd dist && sha256sum forum-* > SHA256SUMS
+      - uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          generate_release_notes: true

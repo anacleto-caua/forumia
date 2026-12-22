@@ -14,7 +14,16 @@ reasoning behind the code stops disappearing between agent sessions.
 
 The full design is in [DESIGN.md](DESIGN.md).
 
-## Build and install
+## Install
+
+Download `forum` from the [latest release](https://github.com/anacleto-caua/forumia/releases/latest)
+and put it in a folder on PATH (`~/.local/bin`). The assets are
+`forum-windows-x86_64.exe`, `forum-linux-x86_64`, `forum-macos-aarch64` and
+`forum-macos-x86_64`, plus `SHA256SUMS`; rename yours to `forum` (`forum.exe`).
+A release is built by `.github/workflows/release.yml` when a `v*` tag is
+pushed.
+
+## Build from source
 
 Needs Rust (1.91+), Node 22+ and git. On this machine cargo is in
 `%USERPROFILE%\.cargo\bin`, which is not on PATH.
