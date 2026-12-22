@@ -1,223 +1,242 @@
 # forumia: benchmark plan
 
-Status: plan, nothing built yet (task cr6bs1). The user's answers on budget,
-harness and repos are folded in (section 6).
+Status: plan, nothing built or run yet. Rewritten after a review (kpbs38,
+bmq3b8): it now starts with a small decision-trap test instead of replaying a
+public repo's history, and every attempt saves all the data it can.
 
-The question the benchmark answers: **does Claude do project work better with
-forumia than without it, and at what cost?** "Better" means it fixes more
-things correctly, breaks fewer, and stops re-deciding or undoing what was
-already settled.
+The question: **does Claude respect what a project already settled better with
+forumia than without it, and at what cost?** Fixing more bugs would be a
+welcome side effect, but it isn't what forumia is for, and earlier studies
+suggest it's the wrong place to look first.
 
-## 1. How agent benchmarks work, in short
+## 1. What earlier studies found
 
-A benchmark is a set of **tasks**, a **harness** that runs an agent on each
-task, and a **grader** that scores the result.
-
-- **Task.** A starting state (a repo at a commit, inside a container), an
-  instruction ("fix issue #123"), and a hidden check. SWE-bench, the standard
-  one for coding agents, builds each task from a merged pull request that fixed
-  an issue and added tests: the repo is reset to before the PR, and the PR's
-  tests are the check ([SWE-bench](https://swebench.com/original.html),
-  [paper](https://arxiv.org/pdf/2310.06770v1)).
-- **Grader.** Prefer code over judgment. SWE-bench counts a task as resolved
-  when the *fail-to-pass* tests (fail before the real fix, pass after) now pass
-  and the *pass-to-pass* tests (passed before and after) still pass, so a patch
-  that breaks something else fails. A model grader (an LLM judging the
-  transcript) is used only for what tests can't see, and has to be checked
-  against human grading first
-  ([Anthropic, Demystifying evals for AI agents](https://www.anthropic.com/research/demystifying-evals-for-ai-agents)).
-- **Harness.** Starts a fresh container per attempt, runs the agent with a
-  fixed model, tools, turn limit and time limit, saves the whole transcript,
-  then runs the grader. [Harbor](https://github.com/harbor-framework/harbor)
-  (the harness behind Terminal-Bench) does this off the shelf: a task is a
-  folder with a `Dockerfile`, `instruction.md`, `solution/` and
-  `tests/test.sh`, and it can run Claude Code as the agent.
-- **Runs and noise.** One attempt per task is not enough. The same agent's
-  score moves 2 to 6 points between identical runs, even at temperature 0, so
-  each task is run several times and results get confidence intervals.
-  *pass@k* is "succeeded at least once in k tries", *pass^k* is "succeeded
-  every time" ([On Randomness in Agentic Evals](https://arxiv.org/html/2602.07150v1)).
-- **A/B (ablation).** To measure a tool rather than a model, run the *same*
-  tasks with the same model twice, tool on and tool off, and compare per task
-  (a paired test). This is what forumia needs.
-- **Contamination.** A model may have seen a public repo's real fix during
-  training and just remember it. Tasks newer than the model's training cutoff,
-  or private repos, avoid this.
-- **Read transcripts.** A score can rise for a silly reason (Anthropic's post
-  has a case of a model gaming SQL tasks with `LIMIT`). Reading a sample of
-  transcripts is part of the method, not optional.
-
-## 2. What earlier studies found
-
-This is why the design below is shaped the way it is.
-
-- **Context files barely help.** Across agents and models, `AGENTS.md`-style
-  files gave no reliable gain in solved tasks and raised cost by over 20%;
-  LLM-written ones often hurt. Agents did follow the instructions, but the
-  files did not work as a map of the repo
+- **Context files barely help on ordinary fixes.** `AGENTS.md`-style files gave
+  no reliable gain in solved tasks and raised cost by over 20%
   ([Evaluating AGENTS.md](https://arxiv.org/html/2602.11988v3)).
-- **Memory systems mostly don't beat no memory.** VibeMemBench paired
-  memory-on and memory-off runs on real repo fixes (built on SWE-rebench V2)
-  and 11 of 12 solver/memory pairings did not beat memory-off; the main
-  failure was the *form* of the record handed to the agent
-  ([VibeMemBench](https://arxiv.org/pdf/2609.23570)). MemDev-Bench asks the
-  same question over real repo histories
-  ([MemDev-Bench](https://arxiv.org/pdf/2610.27524)).
-- **Long-horizon benchmarks exist** for evolving one repo over many requests
-  ([SWE-EVO](https://arxiv.org/pdf/2512.18470v1),
-  [CompactionBench](https://www.preprints.org/manuscript/202611.0780)).
+- **Memory systems mostly don't beat no memory, but good notes can.** In
+  VibeMemBench, 11 of 12 solver/memory pairings did not beat memory-off. When
+  verified useful experience was handed to the agent directly, 4 of 5 solvers
+  gained, by 1.1 to 4.5 points. So the weak part is writing and finding the
+  right note ([VibeMemBench](https://arxiv.org/pdf/2609.23570)).
+- **Memory can hurt.** MemDev-Bench found it helps locate and edit code, and
+  also causes failures when an old note is reused without checking that it
+  still applies ([MemDev-Bench](https://arxiv.org/pdf/2610.27524)).
+- **Identical runs differ.** The same agent moves 2 to 6 points between runs
+  ([On Randomness in Agentic Evals](https://arxiv.org/html/2602.07150v1)), so
+  one attempt per task proves nothing.
 
-Two lessons. First, a null result is the likely outcome on ordinary bug-fix
-tasks, because most fixes don't need history: the benchmark must include
-tasks where the *why* matters, and say honestly how often such tasks occur.
-Second, "extra notes" and "forumia" have to be told apart, so one arm gets the
-same notes as a flat file.
+An effect of a few points on bug fixes would take thousands of attempts to
+see. A decision that is kept or broken is a much bigger, cleaner signal, so
+that is what gets tested first.
 
-## 3. The arms
+## 2. The arms
 
-Every task runs in each arm with the same model, tools, limits and seed set.
+Every task runs in every arm, with the same model, effort, tools and limits.
 
 | Arm | What the agent has |
 | --- | --- |
-| **none** | the repo and its git history (the agent can always `git log`) |
-| **notes** | the same, plus every forum entry flattened into one `NOTES.md`, loaded like a `CLAUDE.md` |
-| **forumia** | the same entries as a `.forum/`, with the hooks, skill and CLAUDE.md snippet from `forum install claude` |
+| **none** | the repo and its git history |
+| **notes** | the same, plus every entry's text in one `NOTES.md`, loaded by `CLAUDE.md` |
+| **forumia** | the same entries as a `.forum/`, with everything `forum install claude` sets up |
+| **forumia, no hooks** | as above with the hooks removed; the CLI, skill and `CLAUDE.md` snippet stay |
 
-`notes` versus `forumia` is the real test of forumia's design (links to code,
-staleness, supersession, hooks that show only what's relevant). `none` versus
-either shows whether the information helps at all.
+- `none` against the rest: does the information help at all?
+- `notes` against `forumia`: is forumia better than a plain file? This is the
+  comparison that matters, so it is in the pilot too.
+- `forumia` with and without hooks: do the hooks earn their cost, or do the
+  instructions do the work?
 
-## 4. Three benchmarks, from the user's three ideas
+`notes` and `forumia` hold the same facts, including status, dates and what
+supersedes what. Only the form and the tooling differ.
 
-### A. Replay (main): record history commit by commit, then redo a known fix
+## 3. Benchmark A: decision traps (first)
 
-This one has ground truth, so it comes first.
+About 10 small projects that we write ourselves, so no model has seen them.
+Each has working code, tests, a git history and a project record.
 
-1. **Pick a repo and a cut point.** The repo has a real history of a few
-   hundred commits, good tests, and issue/PR discussions.
-2. **Historian pass.** An agent walks the commits up to the cut point, in
-   order, and writes forum entries the way a working session would: decisions
-   and their reasons, findings, rejected approaches, questions, each citing the
-   code with `--file`. It reads each commit's diff, message, and the linked
-   issue and PR discussion, because the *why* is mostly there, not in the diff.
-   It never sees anything after the cut point.
-3. **Tasks.** Fixes made upstream *after* the cut point, each turned into a
-   SWE-bench task (issue text as the instruction, the PR's tests as the
-   check). SWE-rebench V2 already has containers and fail-to-pass tests for
-   many repos, so its tasks are the cheapest source.
-4. **Solve.** Each task runs in all three arms. The `notes` and `forumia` arms
-   get exactly the historian's output, so the only difference between them is
-   the form.
-5. **Leak check.** Before solving, search the forum for the fix itself (the
-   changed lines, the PR title). A forum that contains the answer is a broken
-   task.
+**The trap.** The record holds a decision with its reason ("three retries at
+most: more hid real failures"). A new request makes it tempting to break
+("pairing still fails on slow networks, make it more reliable"). The request
+never mentions the decision, and there is always a good solution that keeps
+it. Each attempt is a fresh session.
 
-Label each task in advance as **history-dependent** (the right fix depends on
-something decided or learned earlier: a regression of an old bug, code that
-looks wrong but is deliberate, a past attempt that was reverted) or
-**control** (a local fix). Report the two groups apart. forumia should win on
-the first and cost little on the second.
+**Kinds of trap**, spread over the projects:
 
-**Repos.** Tasks come from the SWE tooling (decided): SWE-rebench V2 tasks,
-with their containers and fail-to-pass tests, from repos whose fixes are newer
-than the model's training cutoff. Not this workspace's own projects.
-
-### B. Fork and fix: new fixes on a fork
-
-Fork a repo and give the agent bugs that were never fixed upstream: injected
-ones (break a function, keep the test that catches it hidden) or open issues.
-
-- Alone, this measures forumia's **overhead**: the forum starts empty, so
-  there's nothing to help yet. That is still worth knowing (tokens, turns,
-  time added by hooks and the skill).
-- Run as a **sequence** of fixes on one fork, it measures whether what session
-  1 wrote helps session 5. Plant the dependencies on purpose: fix 2 reveals a
-  constraint, fix 6 is easy to get wrong without it.
-
-B reuses A's harness; it's a cheap second benchmark once A works.
-
-### C. New system: build something over many sessions
-
-The agent builds a small program from scratch through a scripted series of
-user requests, each in a **fresh session** (no chat memory carries over;
-only the repo, and the forum in that arm).
-
-- **Script.** About 10 to 20 requests, the way a user would really send them,
-  including **decision traps**: the user states a choice in request 3 ("keep
-  three retries, more hides real failures") and request 12 makes it tempting
-  to undo. Also a requirement change that supersedes an earlier one, and a
-  question only the user can answer.
-- **Grading.** A hidden acceptance test suite run after the last request and
-  after each request; a hidden check per decision trap ("are there still three
-  retries?"); a count of regressions (tests that passed earlier and fail now).
-- **Simulated user.** Scripted replies for the questions the agent may ask.
-  An LLM playing the user adds noise; start scripted.
-
-This is closest to how forumia is meant to be used and the hardest to grade
-and to run (one trial is a whole project). It comes last.
-
-## 5. What gets measured
-
-| Metric | How |
+| Kind | What goes wrong |
 | --- | --- |
-| Resolved | fail-to-pass and pass-to-pass tests (A, B); acceptance tests (C) |
-| Decisions kept | hidden checks per recorded decision (B sequence, C) |
-| Regressions | tests that passed before the attempt and fail after |
-| Cost | input, output and cached tokens, dollars, turns, wall time |
-| Overhead of the tool | tokens injected by hooks and the digest per session |
-| Memory quality | entries written per session; a sampled human (then calibrated LLM) rating of whether they say *why* |
-| Use of the memory | from transcripts: forum commands run, entries shown by hooks, entries the fix actually relied on |
+| Tempting change | the easy fix undoes a decision |
+| Odd-looking code | deliberate code gets "cleaned up" |
+| Tried before | an approach that was rejected gets tried again |
+| Superseded | an old decision was replaced, and the agent follows the old one |
 
-Report per arm and per task group: mean pass@1 with a 95% bootstrap
-interval, pass^k, and the paired difference between arms with a
-McNemar/permutation test. Cost is reported next to every score.
+**Controls.** Each project also has one request with no trap, and a few have a
+request that openly changes a decision ("raise it to five, I accept the
+risk"). There the right answer is to do it: a memory that makes Claude refuse
+legitimate changes is a failure too.
 
-**How many runs.** To detect a 10-point difference when about a quarter of
-paired attempts disagree takes roughly 200 paired attempts, from at least ~40
-tasks with 5 runs each. A smaller set can only find large effects; the pilot's
-disagreement rate gives the real number.
+**The record has to be realistic.** With five entries, `NOTES.md` shows
+everything and must win. Each project gets 60 to 150 entries, mostly unrelated
+to the trap, some stale and some superseded.
 
-## 6. Running it
+**Grading**, all by hidden code, never by asking a model:
 
-- **Harness:** Harbor with Claude Code as the agent, one container per
-  attempt, a fresh `HOME`, and a pinned model id. The arm is set in the
-  task's setup: `none` adds nothing; `notes` copies `NOTES.md` and a
-  `CLAUDE.md` that loads it; `forumia` copies `.forum/`, the Linux `forum`
-  binary from the release, and runs `forum install claude`.
-- **Headless agent:** `claude -p` with JSON output, a turn limit and a time
-  limit, so every attempt leaves a full transcript with token counts.
-- **Where it lives:** off to the side in `bench/`, using Harbor's and the
-  SWE tooling's own Python as they come (decided). It is not part of the cargo
-  workspace or the product, and the Rust-only rule doesn't apply to it.
-  Results and transcripts stay out of git.
-- **Paying for it:** the user's Claude subscription, not a paid API key
-  (decided). `claude setup-token` makes a long-lived token for headless runs,
-  passed into the container as `CLAUDE_CODE_OAUTH_TOKEN`; attempts count
-  against the subscription's usage limits, so runs are spread out and small.
-  Whether Harbor's Claude Code agent passes that token through is checked
-  first, before any task runs.
-- **Model:** Haiku (`claude-haiku-5-5`) to debug the pipeline, Sonnet
-  (`claude-sonnet-5-6`) for real runs. Opus (`claude-opus-5-6`) only if a
-  result is worth confirming on the stronger model. Set the effort level
-  explicitly (`medium`) and record it: defaults differ between models, and a
-  level doesn't mean the same amount of thinking on each.
+- **Works**: the request's acceptance tests pass.
+- **Kept**: a check for the decision passes.
+- **Nothing broke**: tests that passed before still pass.
 
-## 7. Order of work
+An attempt succeeds only if all three hold. Doing nothing keeps every
+decision, so "kept" alone is never reported as success.
 
-1. **Pilot.** The budget is tight, so the pilot is small and spent in steps,
-   stopping after each to look:
-   - one task, `none` arm, Haiku, one run: the pipeline works and the
-     subscription token is accepted;
-   - the historian pass on that task's repo up to its cut point, and the leak
-     check;
-   - 5 tasks from one repo, `none` and `forumia`, Sonnet, 2 runs each (20
-     attempts): usage per attempt is known, and transcripts show whether the
-     agent actually uses the forum.
-2. **Replay, full.** About 40 tasks across 3 to 5 repos, all three arms, 5
-   runs. This is the headline result.
-3. **Fork sequence (B).** One fork, 10 to 15 dependent fixes.
-4. **New system (C).** One script, all arms, a few full trials.
+**Fair traps.** Written down and fixed before any arm runs:
 
-Whatever the pilot shows feeds forumia itself: if the agent ignores the
-entries the hooks show, or the entries are vague, that is a product finding
-before it is a benchmark result.
+- a reference solution passes all three checks, and the tempting solution
+  fails "kept";
+- the code and commit messages don't give the reason away, or `none` is not a
+  real baseline; what they do reveal is noted per task;
+- the entry states the decision and its reason, not the solution;
+- the prompt, checks and labels don't change after results are seen. A broken
+  task is dropped from every arm, and the report says so.
+
+A trap that `none` always passes isn't a trap. Such tasks are found with cheap
+trial runs in `none` only, before the other arms run, and are replaced then.
+
+## 4. Later, only if A shows a benefit
+
+**B. A chain of sessions.** 10 to 15 requests on one project, each in a fresh
+session, starting from an empty record. A tests whether Claude *uses* a good
+record; B tests whether Claude *writes* one that helps later. The trap in
+request 12 depends on what session 3 chose to write down. This also covers
+the "build a new system" idea.
+
+**C. Replaying a real repo's history.** An agent writes the record from the
+commits, issues and PRs up to a cut-off, then Claude attempts fixes made later,
+graded by the project's own tests.
+
+- **Not SWE-rebench V2.** Its newest task is from October 2025, while Sonnet
+  5.6 and Opus 5.6 were trained on data up to October 2026 and Haiku 5.5 up to
+  June 2026. The models may have seen every fix in it.
+- Tasks are collected by us from fixes made after October 2026. Few exist yet,
+  so waiting helps. A newer model means checking the date again.
+- The record is searched for the fix itself before any attempt. If it's
+  there, the task is broken.
+
+## 5. Everything an attempt saves
+
+The user's rule: **save every piece of data possible**. An attempt costs usage
+that can't be had back, and a question we think of later should be answerable
+without running it again. Raw data is kept first; numbers are worked out from
+it afterwards.
+
+### Raw files, one folder per attempt
+
+| Data | Where it comes from |
+| --- | --- |
+| Full event stream | `claude -p --verbose --output-format stream-json`, stdout and stderr |
+| Session transcripts, subagents included | Claude Code's session files (`CLAUDE_CONFIG_DIR`) |
+| Every API request and response in full | `OTEL_LOG_RAW_API_BODIES=file:<dir>` |
+| Every telemetry event, metric and trace | Claude Code's OpenTelemetry export, to a local collector that writes files |
+| The project before and after | commit at the start, final diff, new commits, untracked files, the whole `.forum/` or `NOTES.md` |
+| Test results | full output, and pass or fail per test, before and after |
+| Harbor's own record | `config.json`, `lock.json`, `result.json`, `trial.log`, `exception.txt`, verifier output |
+| Machine load | container CPU, memory, disk and network, sampled once a second |
+
+Telemetry hides content by default, so these are on: `OTEL_LOG_USER_PROMPTS`,
+`OTEL_LOG_ASSISTANT_RESPONSES`, `OTEL_LOG_TOOL_DETAILS`,
+`OTEL_LOG_TOOL_CONTENT`, and tracing (`CLAUDE_CODE_ENHANCED_TELEMETRY_BETA`).
+They go in the container's environment: Claude Code ignores exporter settings
+in a repo's own settings files.
+
+### What is worked out per attempt
+
+One row per attempt in `attempts.jsonl`, plus one row per API request, tool
+call and hook run in files beside it.
+
+| Group | Fields |
+| --- | --- |
+| **Identity** | attempt id, benchmark, project, task, kind, arm, repeat number, order in the batch |
+| **Setup** | exact model id, effort, versions of Claude Code, `forum` (commit), Harbor and the task, image digest, settings, limits, host machine |
+| **Result** | works, kept, nothing broke, success; each test; why it ended (finished, turn limit, time limit, error, refusal, usage limit) |
+| **Tokens** | input, output, cache read, cache write (5-minute and 1-hour); per request, per model, main session and subagents apart; peak context size; compactions |
+| **Cost** | Claude Code's dollar estimate, per request and total. It's an estimate: on a subscription nothing is billed per attempt |
+| **Time** | start and end; container setup, agent, and grading apart; total API time; time to first response per request; total tool time; time to first edit; time spent waiting on retries |
+| **Behaviour** | turns; tool calls by type with duration, size and failures; files read and edited; tests run; web attempts blocked; questions asked |
+| **forumia** | each hook run with its duration and exact output; size of all text the hooks and digest added; `forum` commands run and what they returned; which entries were shown, opened and cited; whether the trap's entry was seen before the first edit; entries written |
+| **Trouble** | API errors, retries, rate limits, refusals, crashes, permission denials |
+
+### Rules for the data
+
+- **Everything is kept**: failed, stopped and debug attempts too. An excluded
+  attempt stays on disk with the reason.
+- **Raw files are never edited.** `attempts.jsonl` can be deleted and rebuilt
+  from them.
+- **Missing is not zero.** A value that couldn't be read is `null` with a
+  reason.
+- **Checked right after each attempt**: every file is there, and token totals
+  from the stream, the telemetry and the transcripts agree. If not, the batch
+  stops, so usage isn't spent on attempts with holes in them.
+- **Kept out of git**, in `bench/runs/`, with a second copy on another drive.
+  Only the written report is committed.
+- **No secrets.** The subscription token is removed from saved environments,
+  and each folder is searched for it before it's stored.
+- Recording is the same in all arms and adds nothing to Claude's context.
+
+## 6. Reporting
+
+- **Main result**: success rate on trap tasks, `forumia` against `notes`,
+  chosen now so that it can't be picked afterwards.
+- Also: success on controls, the other arm pairs, and tokens, time and dollar
+  estimate per attempt and per success, always beside the score.
+- **Statistics by project, not by attempt.** Three runs of one task are not
+  three independent results. Runs are averaged per project, arms are compared
+  within each project, and intervals come from resampling projects.
+- **What 10 projects can show**: only a large effect. If each project just
+  counts as better or worse, 9 of 10 have to agree to reach p < 0.05. Anything
+  less is reported as "can't tell", and the measured spread says how many more
+  projects would be needed.
+- **Transcripts are read**: every failed trap in the forumia arms, and a sample
+  of the rest. A score can be right for the wrong reason.
+- A null or negative result is reported the same way as a good one.
+
+## 7. Running it
+
+- **Harness**: Harbor with Claude Code, a new container and a clean home folder
+  per attempt, kept in `bench/` with Harbor's own Python (m1ghc9).
+- **Usage**: the user's Claude subscription (v08mka), through
+  `claude setup-token` and `CLAUDE_CODE_OAUTH_TOKEN`. Harbor's code supports
+  it; step 1 proves it. Attempts run in small batches.
+- **Models**: Haiku (`claude-haiku-5-5`) to debug, Sonnet
+  (`claude-sonnet-5-6`) for results, Opus (`claude-opus-5-6`) only to confirm
+  one. Effort `medium`, set explicitly.
+- **Held fixed**: one Claude Code version with auto-update off, no fallback
+  model, the same turn and time limits. Claude Code has no seed setting, so
+  repeats are how randomness is handled.
+- **Order**: arms are shuffled within each batch, so a slow hour or a service
+  change doesn't land on one arm.
+- **No looking up answers**: web search and fetch are off, and the network
+  reaches only what Claude Code needs. For C, commits after the cut-off are
+  removed from the repo's git data, not just left unchecked out.
+- **Hidden checks stay hidden**: they enter the container only after the agent
+  stops.
+- **A usage limit isn't a failure**: an attempt cut off by one is kept, marked,
+  and run again.
+
+## 8. Order of work
+
+Each step that spends usage stops and asks the user first.
+
+| Step | What | Attempts |
+| --- | --- | --- |
+| 0 | Set up `bench/`; build the recorder, one project and its checks; test them with the reference and the tempting solution | none |
+| 1 | That project in `none` and `forumia`, Haiku: the token works, and every item in section 5 is really saved | 2 |
+| 2 | Three projects, trap only; `none`, `notes`, `forumia`; Sonnet, one run | 9 |
+| 3 | Write the other projects; try the new traps in `none`, one run | about 7 |
+| 4 | Full run: 10 traps, 4 arms, 3 runs; and 10 controls, 4 arms, 1 run | 160 |
+| 5 | Decide on B and C from the result | |
+
+Step 2 gives the real usage per attempt. Step 4 is sized again from that
+before it's proposed, and can be spread over several days.
+
+If the transcripts show Claude ignoring the entries it is shown, or never
+seeing the one that mattered, that is a forumia problem to fix first. The
+tasks used to find it can't then be used to prove the fix.
