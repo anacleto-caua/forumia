@@ -2,6 +2,9 @@
 id: pnh6dp
 kind: decision
 title: forumia keeps no TRACKER.md; the forum is its only record (`forum tracker` prints the overview)
+verified:
+  by: Cauã Anacleto
+  at: 2026-12-22T13:37:12Z
 author:
   kind: agent
   tool: claude-code

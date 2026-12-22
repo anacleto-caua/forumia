@@ -3,6 +3,9 @@ id: 2ddwxj
 kind: task
 title: Drop the generated TRACKER.md from forumia
 status: done
+verified:
+  by: Cauã Anacleto
+  at: 2026-12-22T14:12:40Z
 author:
   kind: agent
   tool: claude-code
