@@ -34,13 +34,13 @@ def token():
     return value.strip()
 
 
-def start(batch, model, order, task):
+def start(batch, model, order, task, path=None):
     name = f"{batch}-{order}-{task}"
     assert not (JOBS / name).exists(), f"{name} was already run"
     # Nothing from the Claude session that starts this may reach Harbor.
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(("CLAUDE", "ANTHROPIC", "OTEL"))}
     env.update(CLAUDE_CODE_OAUTH_TOKEN=token(), CLAUDE_FORCE_OAUTH="1", PYTHONPATH=str(BENCH), PYTHONUTF8="1", HARBOR_TELEMETRY="0", DO_NOT_TRACK="1")
-    cmd = [str(HARBOR), "run", "-p", str(OUT / task), "-a", "agent:RecordedClaudeCode", "-m", f"anthropic/{model}", "--effort", "medium"]
+    cmd = [str(HARBOR), "run", "-p", str(path or OUT / task), "-a", "agent:RecordedClaudeCode", "-m", f"anthropic/{model}", "--effort", "medium"]
     for kwarg in ("version=2.1.356", "max_turns=60", "disable_web_search=true"):
         cmd += ["--ak", kwarg]
     for k, v in ENV.items():

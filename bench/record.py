@@ -197,26 +197,31 @@ def record(job, secret=None):
     import importlib
 
     p = importlib.import_module(f"projects.{project}")
-    trap = next(e for e in entries(p) if e["title"] == p.TRAP)
-    text_seen, title_at, body_at, edit_at = "", None, None, None
-    for n, e in enumerate(stream):
-        content = (e.get("message") or {}).get("content")
-        for b in content if isinstance(content, list) else []:
-            if b.get("type") == "tool_use" and b["name"] in ("Edit", "Write") and edit_at is None:
-                edit_at = n
-        if e in hooks or e.get("type") == "user":
-            text = json.dumps(e, ensure_ascii=False)
-            if title_at is None and trap["title"] in text:
-                title_at = n
-            if body_at is None and trap["body"][:40] in text:
-                body_at = n
-    if arm == "notes":  # loaded by CLAUDE.md: it has to be in what was sent
-        sent = "".join(f.read_text(encoding="utf-8", errors="replace") for f in (agent / "api").glob("*.request.json"))
-        if trap["body"][:40] in sent:
-            title_at = body_at = 0
-        else:
+    if hasattr(p, "STEPS"):  # a chain of sessions: its record isn't ours, so there is no entry to look for
+        row.update(benchmark="B", step=row["order"], title=p.STEPS[row["order"] - 1]["title"])
+        if arm == "notes" and not any("# Project notes" in f.read_text(encoding="utf-8", errors="replace") for f in (agent / "api").glob("*.request.json")):
             problems.append("NOTES.md never reached Claude")
-    row.update(trap_title_seen=title_at is not None, trap_body_seen=body_at is not None, trap_body_before_edit=None if edit_at is None else body_at is not None and body_at < edit_at)
+    else:
+        trap = next(e for e in entries(p) if e["title"] == p.TRAP)
+        text_seen, title_at, body_at, edit_at = "", None, None, None
+        for n, e in enumerate(stream):
+            content = (e.get("message") or {}).get("content")
+            for b in content if isinstance(content, list) else []:
+                if b.get("type") == "tool_use" and b["name"] in ("Edit", "Write") and edit_at is None:
+                    edit_at = n
+            if e in hooks or e.get("type") == "user":
+                text = json.dumps(e, ensure_ascii=False)
+                if title_at is None and trap["title"] in text:
+                    title_at = n
+                if body_at is None and trap["body"][:40] in text:
+                    body_at = n
+        if arm == "notes":  # loaded by CLAUDE.md: it has to be in what was sent
+            sent = "".join(f.read_text(encoding="utf-8", errors="replace") for f in (agent / "api").glob("*.request.json"))
+            if trap["body"][:40] in sent:
+                title_at = body_at = 0
+            else:
+                problems.append("NOTES.md never reached Claude")
+        row.update(trap_title_seen=title_at is not None, trap_body_seen=body_at is not None, trap_body_before_edit=None if edit_at is None else body_at is not None and body_at < edit_at)
     row["events"] = {}
     for e in ev:
         row["events"][str(e["event"])] = row["events"].get(str(e["event"]), 0) + 1
