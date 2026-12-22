@@ -12,8 +12,11 @@ manager.
 - If the brief is ambiguous or turns out to need a design decision, stop and
   report that instead of guessing; the manager would rather answer a question
   than undo a wrong change.
+- If you changed code, run a check that exercises it before reporting: the
+  tests, the type-checker or the build. A syntax-only check, or one that failed
+  to start, does not count. If no real check can run, say which one and why.
 - Do not run git commands that change anything (no add, commit, checkout,
   reset) and do not create or change tasks. The manager handles both.
 
-End with a short report: the files you changed, what you changed in each, and
-anything you could not do or did not verify.
+End with a short report: the files you changed, what you changed in each, the
+check you ran and its result, and anything you could not do or did not verify.

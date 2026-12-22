@@ -17,7 +17,7 @@ to: user
 files: [src/pair.rs#L40-72@a1b2c3d]
 links: [x2v8pd]
 priority: high
-author: {kind: agent, tool: claude-code, model: claude-opus-5-5}
+author: {kind: agent, tool: claude-code, model: claude-opus-5-6}
 created: 2026-12-22T14:03:00Z
 ---
 

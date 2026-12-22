@@ -196,8 +196,11 @@ disagreement rate gives the real number.
   against the subscription's usage limits, so runs are spread out and small.
   Whether Harbor's Claude Code agent passes that token through is checked
   first, before any task runs.
-- **Model:** Haiku to debug the pipeline, Sonnet for real runs. Opus only if
-  a result is worth confirming on the stronger model.
+- **Model:** Haiku (`claude-haiku-5-5`) to debug the pipeline, Sonnet
+  (`claude-sonnet-5-6`) for real runs. Opus (`claude-opus-5-6`) only if a
+  result is worth confirming on the stronger model. Set the effort level
+  explicitly (`medium`) and record it: defaults differ between models, and a
+  level doesn't mean the same amount of thinking on each.
 
 ## 7. Order of work
 

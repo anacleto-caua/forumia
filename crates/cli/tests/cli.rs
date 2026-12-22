@@ -80,3 +80,53 @@ three
     ok(&dir, &["check"]);
     std::fs::remove_dir_all(&dir).ok();
 }
+
+/// Who runs `forum` is recorded from any shell tool, so an entry written from
+/// PowerShell names its model too.
+#[test]
+fn install_and_record_author() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("forumia-install-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join(".claude")).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    ok(&dir, &["init", "t"]);
+
+    // Installing over an older install replaces its hooks.
+    let old = r#"{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"forum hook pre-tool-use"}]}]}}"#;
+    std::fs::write(dir.join(".claude/settings.json"), old).unwrap();
+    ok(&dir, &["install", "claude"]);
+    let s: serde_json::Value =
+        serde_json::from_str(&std::fs::read_to_string(dir.join(".claude/settings.json")).unwrap()).unwrap();
+    let pre = s["hooks"]["PreToolUse"].as_array().unwrap();
+    assert_eq!(pre.len(), 1, "{pre:?}");
+    assert_eq!(pre[0]["matcher"], "Bash|PowerShell");
+    assert_eq!(s["hooks"]["PostToolUse"][0]["matcher"], "Read|Edit|Write");
+
+    let input = serde_json::json!({
+        "cwd": dir, "session_id": "s1", "tool_name": "PowerShell", "model": "claude-opus-5-6",
+        "tool_input": {"command": "forum new -t x"},
+    });
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_forum"))
+        .current_dir(&dir)
+        .args(["hook", "pre-tool-use"])
+        .stdin(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    hook.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
+    assert!(hook.wait().unwrap().success());
+    let o = Command::new(env!("CARGO_BIN_EXE_forum"))
+        .current_dir(&dir)
+        .env("CLAUDECODE", "1")
+        .env("CLAUDE_CODE_SESSION_ID", "s1")
+        .env_remove("FORUM_AUTHOR")
+        .env_remove("FORUM_MODEL")
+        .args(["new", "-t", "From PowerShell"])
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "{}", String::from_utf8_lossy(&o.stderr));
+    let id = String::from_utf8_lossy(&o.stdout).trim().to_string();
+    let post = std::fs::read_to_string(dir.join(format!(".forum/posts/{id}.md"))).unwrap();
+    assert!(post.contains("model: claude-opus-5-6"), "{post}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

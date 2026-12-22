@@ -34,10 +34,12 @@ files, say exactly what to change, and say what "done" looks like.
 | Ordinary implementation: a function, a small feature, tests, a contained bug fix with a known cause | `builder` (Sonnet) |
 | Design, architecture, debugging with an unknown cause, anything touching many parts at once, reviewing subagent work | you |
 
-Do it yourself when writing the brief would cost more than the work, such as a
-one-line edit in a file you already have open. When a subagent's result is
-wrong, fix the brief and send it back once; if it fails again, take the task
-over rather than looping.
+A subagent starts by re-reading what you already know, and you then read its
+report, so delegate work that is big enough to repay that: a separate piece with
+a clear edge, or a search or test run whose long output you don't need here. Do
+it yourself when it is a handful of reads and edits, whichever row it falls in.
+When a subagent's result is wrong, fix the brief and send it back once; if it
+fails again, take the task over rather than looping.
 
 Independent tasks can go to several subagents at the same time, as long as no
 two of them edit the same files.
@@ -85,7 +87,8 @@ on its own.
 # forumia
 
 The design is in [DESIGN.md](DESIGN.md); read it before changing the format,
-the CLI or the hooks. Rules the user set:
+the CLI or the hooks. Checks: `cargo test --workspace`, and `npm run check` in
+`app/` for the UI. Rules the user set:
 
 - **The format is small; entries are free.** Entries may carry any fields and
   tags of their own, in any order. A field, kind or link type that the *tool*

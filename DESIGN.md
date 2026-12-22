@@ -73,7 +73,7 @@ id: 7k3m9q
 author:
   kind: agent
   tool: claude-code
-  model: claude-opus-5-5
+  model: claude-opus-5-6
 created: 2026-12-22T14:03:00Z
 title: Why does pairing retry three times before giving up?
 tags: [question, sync, pairing]
@@ -322,13 +322,13 @@ retry…`); `--json` gives full records.
     for their answers
   - commit as `<task id>: …`
   - never edit someone else's entry; comment or supersede
-- **Hooks** (unchanged mechanics; see decision zy5jd1 for how the model is
-  found):
+- **Hooks** (the model comes from the hook input, or from the transcript on
+  Claude Code before 2.1.345; see decision zy5jd1):
   - `SessionStart`: at most about 10 lines: tasks in progress, the user's
     comments and entries since the last session, entries still waiting on the
     user, open questions. The user's new comments come first: they are what
     Claude most needs to read.
-  - `PreToolUse` on `Bash`: records who is about to run `forum`, so `forum new`
+  - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.
   - `PostToolUse` on `Read|Edit|Write`: nothing when no current entry cites the
     file; otherwise at most 3 lines naming them, once per file per session.

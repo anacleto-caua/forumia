@@ -1,13 +1,9 @@
 {
   "model": "opus",
   "effortLevel": "medium",
-  "modelSettings": {
-    "claude-opus-5-5": {
-      "effortLevel": "medium"
-    }
-  },
   "fallbackModel": [
-    "opus"
+    "claude-opus-5-5",
+    "sonnet"
   ],
   "permissions": {
     "allow": [
@@ -34,7 +30,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "Bash",
+        "matcher": "Bash|PowerShell",
         "hooks": [
           {
             "type": "command",
@@ -46,7 +42,7 @@
     ],
     "PostToolUse": [
       {
-        "matcher": "Read|Edit|Write|MultiEdit",
+        "matcher": "Read|Edit|Write",
         "hooks": [
           {
             "type": "command",

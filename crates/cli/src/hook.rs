@@ -4,7 +4,7 @@
 //!
 //! - `session-start`: a short digest of the forum, and the session's model
 //!   saved to `CLAUDE_ENV_FILE` for `forum new`.
-//! - `pre-tool-use` (Bash): before a `forum` command runs, record which model
+//! - `pre-tool-use` (Bash|PowerShell): before a `forum` command runs, record which model
 //!   and subagent are running it, so its posts get the right author.
 //! - `post-tool-use` (Read|Edit|Write): name the posts that link to the file,
 //!   once per file per session.
@@ -68,9 +68,9 @@ fn pre_tool_use(forum: &Forum, v: &Value) {
         return;
     }
     let Some(session) = v["session_id"].as_str() else { return };
-    // Hook input has no model in practice (Claude Code 2.1.300), and a
-    // subagent's transcript has no assistant line yet when this fires. So
-    // record where to look, and `who` reads the model when `forum` runs.
+    // Hook input names the model since Claude Code 2.1.345. For older
+    // versions, record where to look instead: a subagent's transcript has no
+    // assistant line yet when this fires, so `who` reads it when `forum` runs.
     let main = v["transcript_path"].as_str().map(PathBuf::from);
     let sub = match (&main, v["agent_id"].as_str()) {
         (Some(m), Some(id)) => Some(m.with_extension("").join("subagents").join(format!("agent-{}", safe(id)))),
@@ -254,7 +254,7 @@ pub fn digest(index: &Index, remember: bool) -> String {
     if !index.errors.is_empty() {
         out.push_str(&format!("{} entry files fail to parse; run `forum check`.\n", index.errors.len()));
     }
-    out.push_str("Before deciding something, `forum search <words>`; the forum skill has the format and commands.\n");
+    out.push_str("`forum search <words>` finds past decisions and findings; the forum skill has the format and commands.\n");
     if remember {
         let _ = std::fs::create_dir_all(&cache);
         let _ = std::fs::write(&stamp, chrono::Utc::now().timestamp().to_string());

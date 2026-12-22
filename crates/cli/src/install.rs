@@ -14,8 +14,8 @@ const END: &str = "<!-- forum:end -->";
 /// The hook events this installs: (event, matcher, `forum hook` argument).
 const HOOKS: &[(&str, Option<&str>, &str)] = &[
     ("SessionStart", None, "session-start"),
-    ("PreToolUse", Some("Bash"), "pre-tool-use"),
-    ("PostToolUse", Some("Read|Edit|Write|MultiEdit"), "post-tool-use"),
+    ("PreToolUse", Some("Bash|PowerShell"), "pre-tool-use"),
+    ("PostToolUse", Some("Read|Edit|Write"), "post-tool-use"),
 ];
 
 pub fn claude(f: &Forum) -> Result<()> {
@@ -58,7 +58,7 @@ pub fn claude(f: &Forum) -> Result<()> {
     let perms = root.entry("permissions").or_insert_with(|| json!({}));
     if let Some(allow) = perms.as_object_mut().map(|p| p.entry("allow").or_insert_with(|| json!([]))) {
         if let Some(a) = allow.as_array_mut() {
-            for rule in ["Bash(forum *)"] {
+            for rule in ["Bash(forum *)", "PowerShell(forum *)"] {
                 if !a.iter().any(|x| x == rule) {
                     a.push(json!(rule));
                 }
@@ -83,7 +83,7 @@ pub fn claude(f: &Forum) -> Result<()> {
     std::fs::write(&md_path, md)?;
 
     println!("installed for Claude Code in {}:", f.root.display());
-    println!("  .claude/settings.json   hooks: SessionStart, PreToolUse(Bash), PostToolUse(Read|Edit|Write)");
+    println!("  .claude/settings.json   hooks: SessionStart, PreToolUse(Bash|PowerShell), PostToolUse(Read|Edit|Write)");
     println!("  .claude/skills/forum    the forum skill");
     println!("  CLAUDE.md               forum section");
     println!("hooks and agents call `forum`, so keep it on PATH.");

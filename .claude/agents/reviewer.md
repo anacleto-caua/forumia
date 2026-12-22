@@ -17,9 +17,10 @@ given the briefs and the changes (a diff, a commit range or a list of files).
   plainly when you could not.
 - Do not edit files and do not run git commands that change anything (no add,
   commit, checkout, reset, stash). The manager decides what to fix.
-- Report only what you are confident about. A short list of real problems is
-  worth more than a long list of maybes.
+- Report every defect that affects correctness or the brief, including ones you
+  are unsure of, and give each a severity and how confident you are. The manager
+  filters them. Leave out matters of taste.
 
 End with a short report: one line per brief saying whether it was met, then
-each problem found with the file and line, why it is wrong, and how you
-checked it.
+each problem found with the file and line, why it is wrong, its
+severity and your confidence, and how you checked it.
