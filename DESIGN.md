@@ -149,7 +149,7 @@ allowed; the app shows them nested under the entry they hang from.
 
 Every link that means something lives in the front matter, so the front
 matter alone is the whole graph: the index, staleness checks and a plain grep
-never read the body (decision ).
+never read the body (decision 7hw0ea).
 
 | Field | Link |
 | --- | --- |
