@@ -132,3 +132,41 @@ fn install_and_record_author() {
     assert!(post.contains("model: claude-opus-5-6"), "{post}");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A glob over many files lists the entries of three and names the rest.
+#[test]
+fn hook_on_a_glob() {
+    use std::io::Write;
+    let dir = std::env::temp_dir().join(format!("forumia-glob-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(dir.join("src")).unwrap();
+    git(&dir, &["init", "-q", "-b", "main"]);
+    ok(&dir, &["init", "t"]);
+    for f in ["a", "b", "c", "d", "e"] {
+        std::fs::write(dir.join(format!("src/{f}.rs")), "x\n").unwrap();
+        if f != "b" {
+            ok(&dir, &["new", "-t", &format!("About {f}"), "--file", &format!("src/{f}.rs")]);
+        }
+    }
+    let run = |command: &str| {
+        let input = serde_json::json!({ "cwd": dir, "session_id": "g", "tool_name": "Bash", "tool_input": {"command": command} });
+        let mut hook = Command::new(env!("CARGO_BIN_EXE_forum"))
+            .current_dir(&dir)
+            .args(["hook", "post-tool-use"])
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap();
+        hook.stdin.take().unwrap().write_all(input.to_string().as_bytes()).unwrap();
+        String::from_utf8(hook.wait_with_output().unwrap().stdout).unwrap()
+    };
+    let first = run("cat src/*.rs");
+    for t in ["About a", "About c", "About d", "also linked to src/e.rs"] {
+        assert!(first.contains(t), "{t}: {first}");
+    }
+    assert!(!first.contains("About e"), "{first}");
+    // The file that was only named still brings up its entries when opened.
+    assert!(run("cat src/e.rs").contains("About e"));
+    assert_eq!(run("cat src/*.rs"), "");
+    let _ = std::fs::remove_dir_all(&dir);
+}

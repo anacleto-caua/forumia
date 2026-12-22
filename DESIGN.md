@@ -339,7 +339,8 @@ retry…`); `--json` gives full records.
   - `PostToolUse` on `Read|Edit|Write|Bash|PowerShell`: nothing when no entry
     cites the file; otherwise at most 3 lines naming them, once per file per
     session. For a shell command the files are the ones it names (`cat
-    src/a.rs`), at most 3 of them; a command that names none ends before the
+    src/a.rs`, `cat src/*.rs`), at most 3 of them, and
+    one line names up to 8 more; a command that names none ends before the
     index is loaded.
 - **No MCP server.** The CLI through Bash costs no context until used.
 

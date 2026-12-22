@@ -153,14 +153,23 @@ fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
     let index = Index::load(forum.clone()).ok()?;
     let mut blocks = Vec::new();
     let mut shown = Vec::new();
+    let mut more = Vec::new();
     for rel in &files {
-        if shown.len() == MAX_FILES {
+        if more.len() == MAX_MORE {
             break;
         }
         if let Some(b) = entries_for(&index, rel) {
-            blocks.push(b);
-            shown.push(rel.as_str());
+            if shown.len() < MAX_FILES {
+                blocks.push(b);
+                shown.push(rel.as_str());
+            } else {
+                more.push(rel.as_str());
+            }
         }
+    }
+    // Not marked as seen: opening one of them later still lists its entries.
+    if !more.is_empty() {
+        blocks.push(format!("forum: entries also linked to {} (`forum about <file>`)", more.join(", ")));
     }
     // The process ends right after; freeing every entry would cost more
     // than the lookup did.
@@ -178,6 +187,8 @@ fn post_tool_use(forum: &Forum, v: &Value) -> Option<String> {
 
 /// How many files one shell command can bring up entries for.
 const MAX_FILES: usize = 3;
+/// How many further files it only names, on one line.
+const MAX_MORE: usize = 8;
 
 /// The entries linked to one file, or nothing.
 fn entries_for(index: &Index, rel: &str) -> Option<String> {
@@ -227,16 +238,74 @@ fn command_files(root: &Path, cwd: &Path, command: &str) -> Vec<String> {
                 return out;
             }
             let path = dir.join(native(w));
-            if path.is_file() {
-                if let Some(rel) = relative(root, &path) {
-                    if !out.contains(&rel) {
-                        out.push(rel);
-                    }
+            let found = if path.is_file() { vec![path] } else { expand(&dir, &native(w)) };
+            for rel in found.iter().filter_map(|p| relative(root, p)) {
+                if !out.contains(&rel) {
+                    out.push(rel);
                 }
             }
         }
     }
     out
+}
+
+/// The files a word like `src/*.rs` or `src/*/mod.rs` stands for, sorted as
+/// the shell would. Knows `*` and `?`; hidden files only match a pattern that
+/// starts with a dot. Reads at most `MAX_LISTED` directory entries.
+fn expand(dir: &Path, word: &str) -> Vec<PathBuf> {
+    const MAX_LISTED: usize = 2000;
+    if !word.contains(['*', '?']) {
+        return Vec::new();
+    }
+    let word = if cfg!(windows) { word.replace('\\', "/") } else { word.to_string() };
+    let mut listed = 0;
+    let mut found = vec![if word.starts_with('/') { PathBuf::from("/") } else { dir.to_path_buf() }];
+    for part in word.split('/').filter(|p| !p.is_empty()) {
+        if !part.contains(['*', '?']) {
+            // A drive needs its slash, or it means that drive's current folder.
+            let part = if part.ends_with(':') { format!("{part}/") } else { part.to_string() };
+            found.iter_mut().for_each(|p| p.push(&part));
+            continue;
+        }
+        let mut next = Vec::new();
+        for entry in found.iter().filter_map(|d| std::fs::read_dir(d).ok()).flatten().flatten() {
+            listed += 1;
+            if listed > MAX_LISTED {
+                break;
+            }
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if name.starts_with('.') == part.starts_with('.') && wildcard(part, &name) {
+                next.push(entry.path());
+            }
+        }
+        next.sort();
+        found = next;
+    }
+    found.retain(|p| p.is_file());
+    found
+}
+
+/// Does `name` match `pattern`, where `*` is any text and `?` one character?
+fn wildcard(pattern: &str, name: &str) -> bool {
+    let (p, n): (Vec<char>, Vec<char>) = (pattern.chars().collect(), name.chars().collect());
+    let (mut i, mut j, mut star) = (0, 0, None);
+    while j < n.len() {
+        if i < p.len() && p[i] == '*' {
+            star = Some((i, j));
+            i += 1;
+        } else if i < p.len() && (p[i] == '?' || p[i] == n[j]) {
+            i += 1;
+            j += 1;
+        } else if let Some((s, from)) = star {
+            i = s + 1;
+            j = from + 1;
+            star = Some((s, j));
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|c| *c == '*')
 }
 
 /// A command's words, one list per simple command. Quotes group words;
@@ -384,6 +453,11 @@ mod tests {
         assert_eq!(f(&root, "./target/release/forum.exe new --file src/a.rs"), Vec::<String>::new());
         assert_eq!(f(&root, "cat <<EOF\nsrc/a.rs\nEOF"), Vec::<String>::new());
         assert_eq!(f(&root, "cargo test && ls src"), Vec::<String>::new());
+        assert_eq!(f(&root, "cat src/*.rs *.md"), ["src/a.rs", "src/b c.rs", "README.md"]);
+        assert_eq!(f(&root, "cat s*/?.rs"), ["src/a.rs"]);
+        assert_eq!(f(&root, "cd src; cat ./*.rs"), ["src/a.rs", "src/b c.rs"]);
+        assert_eq!(f(&root, "cat src/*.py"), Vec::<String>::new());
+        assert_eq!(f(&root, &format!("cat \"{}\"/src/a*", root.display())), ["src/a.rs"]);
         if cfg!(windows) {
             assert_eq!(f(&root, "Get-Content .\\src\\a.rs -TotalCount 5"), ["src/a.rs"]);
             let msys = root.display().to_string().replace('\\', "/").replacen("C:", "/c", 1);

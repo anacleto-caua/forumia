@@ -5,6 +5,7 @@ tags:
 - finding
 - bench
 - hooks
+status: resolved
 files:
 - crates/cli/src/install.rs@07bbd61534
 links:
