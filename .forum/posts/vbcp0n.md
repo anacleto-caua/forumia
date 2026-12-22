@@ -6,7 +6,9 @@ tags:
 - claude
 - cli
 status: open
-draft: true
+verified:
+  by: Cauã Anacleto
+  at: 2026-12-22T15:19:15Z
 author:
   kind: agent
   tool: claude-code

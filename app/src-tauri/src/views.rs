@@ -16,8 +16,6 @@ pub struct ForumInfo {
     pub tags: Vec<String>,
     pub posts: usize,
     pub drafts: usize,
-    /// Published agent posts nobody has verified yet.
-    pub unverified: usize,
     pub errors: Vec<(String, String)>,
     pub has_git: bool,
 }
@@ -30,7 +28,6 @@ pub fn forum_info(i: &Index) -> ForumInfo {
         tags: i.forum.config.tags.clone(),
         posts: i.entries.len(),
         drafts: i.entries.iter().filter(|e| e.post.draft).count(),
-        unverified: i.entries.iter().filter(|e| !e.post.draft && e.post.author.is_agent() && e.post.verified.is_none()).count(),
         errors: i.errors.clone(),
         has_git: i.has_git,
     }

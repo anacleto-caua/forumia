@@ -7,7 +7,6 @@
   import Thread from "./Thread.svelte";
 
   let drafts = $state<Summary[]>([]);
-  let unverified = $state<Summary[]>([]);
   let loaded = $state(false);
   let sel = $state(0);
   let seq = 0;
@@ -15,7 +14,7 @@
   const pending = new Set<string>();
 
   const key = (s: Summary) => `${s.forum}:${s.id}`;
-  const all = $derived([...drafts, ...unverified]);
+  const all = $derived(drafts);
   const current = $derived(all[sel] as Summary | undefined);
 
   $effect(() => {
@@ -26,13 +25,9 @@
   async function load() {
     const my = ++seq;
     try {
-      const [d, u] = await Promise.all([
-        api.search("is:draft sort:new", 2, 500),
-        api.search("author:agent -is:verified -is:draft sort:new", 2, 300),
-      ]);
+      const d = await api.search("is:draft sort:new", 2, 500);
       if (my !== seq) return;
       drafts = d.hits.filter((s) => !pending.has(key(s)));
-      unverified = u.hits.filter((s) => !pending.has(key(s)));
       loaded = true;
       clamp();
     } catch (e) {
@@ -41,8 +36,7 @@
   }
 
   function clamp() {
-    const n = drafts.length + unverified.length;
-    if (sel >= n) sel = Math.max(0, n - 1);
+    if (sel >= drafts.length) sel = Math.max(0, drafts.length - 1);
   }
 
   // The selected post is previewed on the right.
@@ -66,7 +60,6 @@
     if (pending.has(k)) return;
     pending.add(k);
     drafts = drafts.filter((x) => key(x) !== k);
-    unverified = unverified.filter((x) => key(x) !== k);
     clamp();
     try {
       await write();
@@ -79,7 +72,6 @@
   }
 
   const approve = (s: Summary) => act(s, () => api.update(s.forum, s.id, { type: "approve" }));
-  const verify = (s: Summary) => act(s, () => api.update(s.forum, s.id, { type: "verify" }));
   function discard(s: Summary) {
     if (!confirm(`Discard draft "${s.title}"? This deletes it.`)) return;
     return act(s, () => api.discard(s.forum, s.id));
@@ -105,9 +97,6 @@
       case "a":
         if (s?.draft) void approve(s);
         break;
-      case "v":
-        if (s && !s.draft) void verify(s);
-        break;
       case "d":
         if (s?.draft) void discard(s);
         break;
@@ -128,7 +117,7 @@
     {#if loaded && all.length === 0}
       <div class="empty">
         <p>Nothing to review.</p>
-        <p class="muted">No drafts and no unverified agent posts.</p>
+        <p class="muted">No drafts waiting for approval.</p>
       </div>
     {/if}
 
@@ -145,17 +134,6 @@
       {/each}
     {/if}
 
-    {#if unverified.length}
-      <h2>Not verified yet <span class="muted">{unverified.length}</span> <span class="keys"><kbd>v</kbd> verify</span></h2>
-      {#each unverified as s, j (key(s))}
-        <div class="item" animate:flip={{ duration: 160 }} out:slide={{ duration: 160 }}>
-          <div class="grow"><PostRow {s} selected={drafts.length + j === sel} onclick={() => (sel = drafts.length + j)} /></div>
-          <div class="acts">
-            <button class="primary" onclick={() => verify(s)}>Verify</button>
-          </div>
-        </div>
-      {/each}
-    {/if}
   </div>
 
   <div class="preview">

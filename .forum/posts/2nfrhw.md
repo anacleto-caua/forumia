@@ -5,6 +5,9 @@ title: Verify button in the post view is barely visible and doesn't read as impo
 tags:
 - app
 status: done
+verified:
+  by: Cauã Anacleto
+  at: 2026-12-22T15:19:01Z
 author:
   kind: agent
   tool: claude-code

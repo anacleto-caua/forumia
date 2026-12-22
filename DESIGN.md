@@ -410,7 +410,7 @@ forum instead of `TRACKER.md`. That rework is the user's.
   - `b` board
   - `g` graph
   - `t` tracker
-  - `R` review queue (there: `a` approve, `v` verify, `d` discard)
+  - `R` review queue (there: `a` approve, `d` discard)
   - `n` new post
   - in a thread: `r` reply, `s` supersede, `1`–`4` set the status
 - **Views**:
@@ -419,7 +419,8 @@ forum instead of `TRACKER.md`. That rework is the user's.
   - Task board: columns by status.
   - Graph: whole forum or focused on a post's neighbourhood. Colour shows the
     tag, fading shows a superseded post, and a ring marks a stale one.
-  - Review queue: drafts, and agent posts not yet verified.
+  - Review queue: drafts only, with their count on the rail. Verifying an
+    agent post is optional, done from the post view, and never a backlog.
   - Compose: markdown, where typing `[[` offers a picker for posts, files and
     commits.
 - **Live**: a post an agent writes appears while you look at it.

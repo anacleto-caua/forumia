@@ -5,6 +5,9 @@ title: Review in the left rail needs a count of items waiting
 tags:
 - app
 status: done
+verified:
+  by: Cauã Anacleto
+  at: 2026-12-22T15:19:04Z
 author:
   kind: agent
   tool: claude-code
