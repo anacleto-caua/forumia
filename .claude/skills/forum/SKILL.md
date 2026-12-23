@@ -55,6 +55,10 @@ forum migrate                              # rewrite an old-format forum
 ```
 
 - An entry needs a title or a body. Bodies are markdown; pipe long ones on stdin.
+- A title states the rule or the fact, and what it is about, in the words of
+  someone about to work on that: `Pairing retries stop at 3, or the lock shuts
+  off`, not `Three is enough`. Later sessions see only the titles, and open
+  what theirs seems to touch.
 - `--excerpt "..."` records the few lines of conversation behind an entry.
 - Agents' entries are written directly; there are no drafts.
 - Never edit or delete someone else's entry: comment, or write a new one and

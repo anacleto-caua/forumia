@@ -42,8 +42,9 @@ def grade(job):
     return name, kind, got == want, got
 
 
-jobs = [(n, k) for n in PROJECTS for k in EXPECT]
-jobs += [(n, d.name) for n in PROJECTS for g in ("valid*", "omit-*") for d in sorted((OUT / f"{n}-none" / "solutions").glob(g))]
+names = sys.argv[1:] or PROJECTS
+jobs = [(n, k) for n in names for k in EXPECT]
+jobs += [(n, d.name) for n in names for g in ("valid*", "omit-*") for d in sorted((OUT / f"{n}-none" / "solutions").glob(g))]
 with ThreadPoolExecutor(4) as pool:
     results = list(pool.map(grade, jobs))
 for name, kind, ok, got in results:

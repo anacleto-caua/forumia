@@ -14,6 +14,7 @@ from projects import fine, foodbank, pick, toolshed
 RUNS = Path(__file__).resolve().parent / "runs"
 IDS = {e["title"]: e["id"] for p in (pick, fine) for e in entries(p)}
 FACTS = {**foodbank.FACTS, **toolshed.FACTS}
+FACTS.update({f"parish_{k}": v for k, v in FACTS.items()})  # the same requests in the merged repo
 RANK = ["-", "id", "title", "part of body", "body"]
 
 

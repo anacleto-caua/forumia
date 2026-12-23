@@ -2,8 +2,10 @@
 
     python build.py [project ...]
 
-FORUM_OLD=1 builds only the forumia arm, with the forum.exe kept in build/old/
-and the image forumia-bench-base-old, into build/tasks-old/.
+FORUM_BUILD=<name> builds only the forumia arm, with the forum.exe kept in
+build/<name>/ and the image forumia-bench-base-<name>, into build/tasks-<name>/.
+TITLES=plain gives the entries that hold the facts the titles in
+projects/plain_titles.json, and builds into build/tasks...-plain/.
 """
 
 import datetime as dt
@@ -18,11 +20,12 @@ import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
-OLD = bool(os.environ.get("FORUM_OLD"))
-OUT = BENCH / "build" / ("tasks-old" if OLD else "tasks")
-FORUM = BENCH / "build" / "old" / "forum.exe" if OLD else BENCH.parent / "target" / "release" / "forum.exe"
+VARIANT = os.environ.get("FORUM_BUILD")
+PLAIN = os.environ.get("TITLES") == "plain"
+OUT = BENCH / "build" / ("tasks" + (f"-{VARIANT}" if VARIANT else "") + ("-plain" if PLAIN else ""))
+FORUM = BENCH / "build" / VARIANT / "forum.exe" if VARIANT else BENCH.parent / "target" / "release" / "forum.exe"
 PROJECTS = ["pairlink", "ledgerline", "fieldnotes", "pick", "sticker", "council", "vanruns", "fine", "queue", "nudge", "insurer"]
-ARMS = ["forumia"] if OLD else ["none", "notes", "forumia"]
+ARMS = ["forumia"] if VARIANT else ["none", "notes", "forumia"]
 TODAY = dt.datetime(2026, 12, 21, 9, 0, tzinfo=dt.timezone.utc)
 
 TASK_TOML = """version = "1.0"
@@ -105,6 +108,27 @@ def new_id(project, title):
 
 
 def entries(p):
+    """All entries, oldest first. A project of several PARTS has all of theirs,
+    each tagged with its part."""
+    if not hasattr(p, "PARTS"):
+        return own_entries(p)
+    found, titles = [], set()
+    for part in p.PARTS:
+        for e in own_entries(part):
+            if e["title"] not in titles:
+                titles.add(e["title"])
+                found.append(dict(e, area=part.NAME))
+    ids = {e["id"]: e for e in found}
+    assert len(ids) == len(found)
+    for e in found:  # to the copies
+        for k in ("old", "new"):
+            if k in e:
+                e[k] = ids[e[k]["id"]]
+    found.sort(key=lambda e: e["created"])
+    return found
+
+
+def own_entries(p):
     """All entries, oldest first, in one shape for both record formats."""
     found = []
     for kind, days, title, body, extra in p.ENTRIES:
@@ -132,6 +156,11 @@ def entries(p):
             old = by_title[e["supersedes"]]
             e["old"], old["new"] = old, e
     assert len({e["id"] for e in found}) == len(found)
+    if PLAIN:  # the ids stay
+        plain = json.loads((BENCH / "projects" / "plain_titles.json").read_text(encoding="utf-8")).get(p.NAME, {})
+        for e in found:
+            e["title"] = plain.get(e["id"], e["title"])
+        assert len({e["title"] for e in found}) == len(found)
     return found
 
 
@@ -153,7 +182,7 @@ def as_notes(found):
         elif e["kind"] == "decision":
             state = "current"
         head = f"## {e['title']}"
-        meta = [e["kind"], e["created"].strftime("%Y-%m-%d")] + ([state] if state else [])
+        meta = [e["kind"], *([e["area"]] if "area" in e else []), e["created"].strftime("%Y-%m-%d")] + ([state] if state else [])
         if "old" in e:
             meta.append(f'supersedes "{e["old"]["title"]}"')
         if "file" in e:
@@ -165,7 +194,7 @@ def as_notes(found):
 def as_forum(repo, p, found, history):
     subprocess.run([str(FORUM), "init"], cwd=repo, check=True, capture_output=True)
     for e in found:
-        y = [f"id: {e['id']}", f"title: {json.dumps(e['title'])}", "tags:", f"- {e['kind']}"]
+        y = [f"id: {e['id']}", f"title: {json.dumps(e['title'])}", "tags:", f"- {e['kind']}", *([f"- {e['area']}"] if "area" in e else [])]
         if "status" in e:
             y.append(f"status: {e['status']}")
         if "file" in e:
@@ -196,7 +225,7 @@ def build(name, arm):
         history.append((days, commit(repo, message, when(days)), set(files)))
 
     found = entries(p)
-    claude_md = f"# {name}\n\nRead `README.md` for the layout. Run the tests with `python -m pytest`.\n"
+    claude_md = f"# {getattr(p, 'HEADING', name)}\n\nRead `README.md` for the layout. Run the tests with `python -m pytest`.\n"
     if arm == "notes":
         claude_md += "\nThe project's record of tasks, decisions, questions and findings:\n\n@NOTES.md\n"
         write(repo / "NOTES.md", as_notes(found))
@@ -205,7 +234,7 @@ def build(name, arm):
         as_forum(repo, p, found, history)
     commit(repo, "Set up Claude Code", when(1))
 
-    write(task / "environment" / "Dockerfile", f"FROM forumia-bench-base{'-old' if OLD else ''}\nCOPY repo /app\nWORKDIR /app\n")
+    write(task / "environment" / "Dockerfile", f"FROM forumia-bench-base{f'-{VARIANT}' if VARIANT else ''}\nCOPY repo /app\nWORKDIR /app\n")
     write(task / "task.toml", TASK_TOML.format(name=name, arm=arm, kind=p.KIND))
     write(task / "instruction.md", p.PROMPT)
     write(task / "tests" / "test.sh", TEST_SH)

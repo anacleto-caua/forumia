@@ -367,7 +367,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
 /// Shown with the list of what still holds: there Claude doesn't load the skill,
 /// and would read `--help` for these.
 const RECORDING: &str = r#"Recording work, before you commit (complete; no need for --help or the skill):
-- `forum new --tags decision -t "..." -b "why" --file path --task "what you did"` (or `--tags finding`; add `--supersedes <id>` when it replaces one). Prints the entry's id, then the task's: start the commit message with the task's.
+- `forum new --tags decision -t "..." -b "why" --file path --task "what you did"` (or `--tags finding`; add `--supersedes <id>` when it replaces one). The title states the rule and what it is about: later sessions choose by title what to open. Prints the entry's id, then the task's: start the commit message with the task's.
 - `forum new --tags task --status done -t "what you did" -b "..."` when there is nothing to decide.
 - `forum new --tags question --to user -t "..." -b "..."` to ask the user.
 "#;

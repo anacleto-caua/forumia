@@ -3,6 +3,7 @@ id: jrq26c
 title: Have the skill ask for titles that state the rule, and test it on the same project with only the titles rewritten (about $1.50)?
 tags:
 - question
+status: resolved
 to: user
 links:
 - jrqr5v
