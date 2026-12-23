@@ -1340,7 +1340,7 @@ dependencies = [
 
 [[package]]
 name = "forum-cli"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1353,7 +1353,7 @@ dependencies = [
 
 [[package]]
 name = "forum-core"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "fastrand",
@@ -1373,7 +1373,7 @@ dependencies = [
 
 [[package]]
 name = "forumia"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "chrono",
  "forum-core",
