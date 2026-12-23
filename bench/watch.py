@@ -247,6 +247,9 @@ def closed(t, mask, fd, pid):
         if not now:  # opened under another name, and renamed since: see the rename
             os.close(fd)
             return
+        if mask & CLOSE_WRITE and mask & CLOSE_NOWRITE:
+            # Two opens closed back to back: the kernel joins the closes.
+            log(ev="close", t=t, pid=pid, path=now[0], ino=ino, wrote=False)
         row = dict(ev="close", t=t, pid=pid, path=now[0], ino=ino, wrote=bool(mask & CLOSE_WRITE))
         if mask & CLOSE_WRITE:
             row["after"] = blob(read_fd(fd))

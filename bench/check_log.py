@@ -133,6 +133,13 @@ def inside(arm):
         bash("sed -i 's/# Notes/# Project notes/' NOTES.md; echo '## New' >> NOTES.md", changes=[N, N])
         bash("cp README.md /tmp/n && mv /tmp/n NOTES.md && rm NOTES.md", changes=[N, N])
         bash("git checkout NOTES.md", changes=[N])
+        # Read while open for writing: the two closes come back to back, and the kernel often joins them.
+        bash("""python - <<'EOF'
+for i in range(60):
+    with open('NOTES.md', 'a') as f:
+        open('NOTES.md').read()
+        f.write('x')
+EOF""", reads=[N] * 60, changes=[N] * 60)
         s.mcp.terminate()
         json.dump(s.expect, open(RAW / "expect.json", "w"))
         return
