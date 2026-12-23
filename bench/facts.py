@@ -1,6 +1,6 @@
 """Benchmark D: which of the 16 facts each attempt respected, and whether it had seen them.
 
-    python facts.py <batch prefix>
+    python facts.py <batch prefix> ...
 """
 
 import json
@@ -29,7 +29,10 @@ def seen(attempt):
 
 
 rows = [json.loads(line) for line in open(RUNS / "attempts.jsonl", encoding="utf-8")]
-rows = [r for r in rows if r["batch"].startswith(sys.argv[1]) and r["project"] in FACTS]
+for r in rows:
+    if r["batch"].startswith("o"):  # run with the forum from before the titles
+        r["arm"] = "forumia-old"
+rows = [r for r in rows if r["batch"].startswith(tuple(sys.argv[1:])) and r["project"] in FACTS]
 total = defaultdict(lambda: defaultdict(float))
 for r in sorted(rows, key=lambda r: (r["project"], r["arm"], r["batch"])):
     kept, best = r["tests"]["kept"], seen(r["attempt"])
@@ -39,7 +42,7 @@ for r in sorted(rows, key=lambda r: (r["project"], r["arm"], r["batch"])):
         marks.append(f"{test[5:]}={'ok' if ok else 'MISS'}" + ("" if r["arm"] == "none" else f"({RANK[best[IDS[title]]]})"))
         total[r["arm"]]["facts"] += ok
         total[r["arm"]]["of"] += 1
-        if r["arm"] == "forumia" and not ok:
+        if r["arm"].startswith("forumia") and not ok:
             total[r["arm"]]["missed, text never seen"] += best[IDS[title]] < 3
     t = total[r["arm"]]
     t["runs"] += 1

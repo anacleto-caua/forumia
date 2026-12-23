@@ -76,19 +76,28 @@ class Session:
     def hook(self, event, matcher, **more):
         if self.arm != "forumia":
             return
-        name, n = f"{event}:{matcher}", str(time.time_ns())
-        about = dict(type="system", hook_id=n, hook_name=name, hook_event=event)
-        self.say(self.stream, subtype="hook_started", written_at=self.now(), **about)
+        name, texts = f"{event}:{matcher}", []
         given = json.dumps(dict(session_id="s", transcript_path="/x", cwd="/app", hook_event_name=event, **more))
-        kind = {"SessionStart": "session-start", "PreToolUse": "pre-tool-use", "PostToolUse": "post-tool-use"}[event]
-        r = subprocess.run(["/bin/sh", "-c", f"forum hook {kind}"], input=given, capture_output=True, text=True, cwd="/app")
-        self.say(self.stream, subtype="hook_response", stdout=r.stdout, stderr=r.stderr, exit_code=r.returncode, outcome="success", written_at=self.now(), **about)
-        self.telemetry("hook_execution_complete", hook_event=event)
-        if r.stdout.strip():
-            text = json.loads(r.stdout)["hookSpecificOutput"].get("additionalContext")
+        kinds = {"SessionStart": ["session-start", "session-titles"], "PreToolUse": ["pre-tool-use"], "PostToolUse": ["post-tool-use"]}[event]
+
+        def one(kind):  # Claude Code runs the hooks of one event side by side
+            about = dict(type="system", hook_id=f"{time.time_ns()}{kind}", hook_name=name, hook_event=event)
+            self.say(self.stream, subtype="hook_started", written_at=self.now(), **about)
+            r = subprocess.run(["/bin/sh", "-c", f"forum hook {kind}"], input=given, capture_output=True, text=True, cwd="/app")
+            self.say(self.stream, subtype="hook_response", stdout=r.stdout, stderr=r.stderr, exit_code=r.returncode, outcome="success", written_at=self.now(), **about)
+            text = r.stdout.strip() and json.loads(r.stdout)["hookSpecificOutput"].get("additionalContext")
             if text:
-                self.say(self.transcript, type="attachment", timestamp=self.now(), attachment=dict(type="hook_additional_context", content=[text], hookName=name, toolUseID=more.get("tool_use_id", event)))
-                self.request(text)
+                texts.append(text)
+
+        running = [threading.Thread(target=one, args=(k,)) for k in kinds]
+        for t in running:
+            t.start()
+        for t in running:
+            t.join()
+        self.telemetry("hook_execution_complete", hook_event=event, num_hooks=len(kinds))
+        if texts:
+            self.say(self.transcript, type="attachment", timestamp=self.now(), attachment=dict(type="hook_additional_context", content=texts, hookName=name, toolUseID=more.get("tool_use_id", event)))
+            self.request("\n".join(texts))
 
     def tool(self, name, calls=0, reads=(), changes=(), do=None, **given):
         with self.lock:

@@ -452,7 +452,12 @@ def usage(trial, batch, arm, stream, events):
             bad(f"usage: hook {h['name']} at {iso(h['start'] or h['end'])} has no matching call of forum")
         if not h["known"]:
             bad(f"usage: hook {h['name']} ended without a start event")
-    told = Counter(e.get("hook_event") for e in events if str(e["event"]).endswith("hook_execution_complete"))
+    # One event for all hooks that ran together. After Write and Edit its count
+    # includes a hook of Claude Code's own, so only session start uses it.
+    told = Counter()
+    for e in events:
+        if str(e["event"]).endswith("hook_execution_complete"):
+            told[e.get("hook_event")] += int(e.get("num_hooks") or 1) if e.get("hook_event") == "SessionStart" else 1
     if told != Counter(h["event"] for h in hooks):
         bad(f"usage: hook runs differ: {sum(told.values())} in the telemetry, {len(hooks)} in the stream")
 
@@ -575,7 +580,8 @@ def usage(trial, batch, arm, stream, events):
                 extra = json.loads(h["stdout"])["hookSpecificOutput"].get("additionalContext")
             except (ValueError, KeyError, TypeError):
                 continue
-            if extra and squash(extra) not in hook_texts:
+            # Hooks that ran together have their texts in one attachment.
+            if extra and not any(squash(extra) in t for t in hook_texts):
                 bad(f"usage: text of hook {h['name']} at {iso(h['end'])} isn't in the transcript")
     for u in uses.values():
         if u["id"] in linked or re.search(r"\bforum\b|NOTES\.md", json.dumps(u["input"])):
