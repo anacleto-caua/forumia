@@ -342,9 +342,10 @@ retry…`); `--json` gives full records.
     neither the skill nor `--help` has to be read, and all that still holds:
     with its text up to 6,000 characters, beyond that by title, newest first.
     Claude can't search for a rule it doesn't know of (decision 8qjxc8).
-    Claude Code cuts a hook's text at 10,000 characters, so a second hook,
-    `session-titles`, gives a second page; together they hold about 16,000
-    characters, some 330 titles, and say how many are left out. A resumed
+    Claude Code cuts a hook's text at 10,000 characters, so five more
+    hooks, `session-titles` to `session-titles-6`, give further pages; together
+    they hold about 54,000 characters, some 900 titles, and say how many are
+    left out. A page that isn't needed prints nothing. A resumed
     session has the list already and doesn't get it again.
   - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.

@@ -5,7 +5,7 @@ tags:
 - task
 - cli
 - bench
-status: doing
+status: done
 links:
 - jrq26c
 - 24hqs7

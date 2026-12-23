@@ -4,7 +4,7 @@ title: 'A considerably heftier benchmark: a record several times longer'
 tags:
 - task
 - bench
-status: doing
+status: done
 links:
 - jrq26c
 - mrmj9d

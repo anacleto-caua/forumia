@@ -115,7 +115,8 @@ number of facts respected, since A and B left both arms at the ceiling. The
 wording and the lack of code links are against forumia on purpose (13j26w).
 Costs are compared twice, with nothing cached and with the record cached.
 Results: `bench/reports/2026-12-23.md`. A second project, `toolshed`, tested
-the title list that came out of it: `bench/reports/2026-12-23-titles.md`.
+the title list that came out of it: `bench/reports/2026-12-23-titles.md`. `parish` merges all five projects into
+one record of 1,195 entries: `bench/reports/2026-12-23-heavy.md`.
 
 **C. Replaying a real repo's history.** An agent writes the record from the
 commits, issues and PRs up to a cut-off, then Claude attempts fixes made later,
