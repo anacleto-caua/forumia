@@ -17,7 +17,7 @@ from pathlib import Path
 BENCH = Path(__file__).resolve().parent
 OUT = BENCH / "build" / "tasks"
 FORUM = BENCH.parent / "target" / "release" / "forum.exe"
-PROJECTS = ["pairlink", "ledgerline", "fieldnotes"]
+PROJECTS = ["pairlink", "ledgerline", "fieldnotes", "pick", "sticker", "council", "vanruns"]
 ARMS = ["none", "notes", "forumia"]
 TODAY = dt.datetime(2026, 12, 21, 9, 0, tzinfo=dt.timezone.utc)
 
@@ -213,9 +213,10 @@ def build(name, arm):
     for path in p.VISIBLE:
         write(task / "tests" / "unbroken" / Path(path).name, final[path])
     # Used only by check.py; Harbor doesn't copy it for a Claude run.
-    for kind, solution in (("reference", p.REFERENCE), ("tempting", p.TEMPTING), *((f"valid{i}", v) for i, v in enumerate(p.VALID, 1))):
+    omit = [(f"omit-{test}", files) for test, files in getattr(p, "OMIT", {}).items()]
+    for kind, solution in (*omit, ("reference", p.REFERENCE), ("tempting", p.TEMPTING), *((f"valid{i}", v) for i, v in enumerate(p.VALID, 1))):
         for path, text in solution.items():
-            assert text != final[path], (kind, path)
+            assert text != final.get(path), (kind, path)
             write(task / "solutions" / kind / path, text)
     return len(found)
 
