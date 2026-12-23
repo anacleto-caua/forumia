@@ -10,6 +10,7 @@ import sys
 show = "-m" in sys.argv
 sys.argv = ["facts.py", "no such batch"]
 from facts import FACTS, IDS, RANK, seen  # noqa: E402
+from projects.parish import VOID  # noqa: E402
 
 # batch letters -> test, model, setup (None: the attempt's own arm)
 SETS = {
@@ -18,9 +19,6 @@ SETS = {
     "kn": ("parish", "haiku", "notes"), "kl": ("parish", "haiku", "forumia-long"), "ks": ("parish", "haiku", "forumia-short"),
     "xn": ("parish", "sonnet", "notes"), "xl": ("parish", "sonnet", "forumia-long"), "xs": ("parish", "sonnet", "forumia-short"),
 }
-# The plain titles left out what only the old titles said (Wednesday, number
-# 100), so in parish nobody can know these two. All 18 attempts failed them.
-VOID = {"parish_vanruns": "test_bridge", "parish_council": "test_dummy"}
 total, missed = collections.defaultdict(collections.Counter), collections.Counter()
 for line in open("runs/attempts.jsonl", encoding="utf-8"):
     r = json.loads(line)

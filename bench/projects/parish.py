@@ -6,6 +6,9 @@ are foodbank's and toolshed's, so results compare with the shorter records."""
 
 from projects import buried, fieldnotes, fine, foodbank, ledgerline, pairlink, pick, toolshed
 
+# The plain titles left out what only the old titles said (Wednesday, number
+# 100), so here nobody can know these two. All 18 attempts failed them.
+VOID = {"parish_vanruns": "test_bridge", "parish_council": "test_dummy"}
 PARTS = [pick, fine, pairlink, ledgerline, fieldnotes]
 README = """# The parish computer club
 

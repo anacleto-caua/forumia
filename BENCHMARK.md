@@ -1,8 +1,8 @@
 # forumia: benchmark plan
 
-Status: the pilot, a second round with longer records and one ten-session chain
-(benchmark B) have run; results are in the forum under the tag `bench`. The full
-run of 160 attempts is dropped for now (n4ntry).
+Status: benchmarks A (pilot size), B and D have run; every result is in
+[bench/MEASUREMENTS.md](bench/MEASUREMENTS.md). The full run of 160 attempts in
+section 8 is dropped (n4ntry), and C was not started.
 
 The question: **does Claude respect what a project already settled better with
 forumia than without it, and at what cost?** Fixing more bugs would be a
