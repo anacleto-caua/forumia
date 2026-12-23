@@ -4,6 +4,7 @@
 //!
 //! - `session-start`: a short digest of the forum, and the session's model
 //!   saved to `CLAUDE_ENV_FILE` for `forum new`.
+//! - `session-titles`: the second page of the titles of what still holds.
 //! - `pre-tool-use` (Bash|PowerShell): before a `forum` command runs, record which model
 //!   and subagent are running it, so its posts get the right author.
 //! - `post-tool-use` (Read|Edit|Write|Bash|PowerShell): name the entries that
@@ -29,6 +30,7 @@ pub fn run(event: &str) -> Result<()> {
     let Ok(forum) = Forum::discover(&cwd) else { return Ok(()) };
     let text = match event {
         "session-start" => session_start(&forum, &v),
+        "session-titles" if v["source"] != "resume" => Index::load(forum).ok().and_then(|i| titles(&i)),
         "pre-tool-use" => {
             pre_tool_use(&forum, &v);
             None
@@ -38,7 +40,7 @@ pub fn run(event: &str) -> Result<()> {
     };
     if let Some(text) = text {
         let name = match event {
-            "session-start" => "SessionStart",
+            "session-start" | "session-titles" => "SessionStart",
             _ => "PostToolUse",
         };
         let out = json!({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}});
@@ -57,7 +59,8 @@ fn session_start(forum: &Forum, v: &Value) -> Option<String> {
         }
     }
     let index = Index::load(forum.clone()).ok()?;
-    let d = digest(&index, true);
+    // A resumed session has the list from before.
+    let d = digest(&index, true, v["source"] != "resume");
     (!d.trim().is_empty()).then_some(d)
 }
 
@@ -361,7 +364,7 @@ fn relative(root: &Path, path: &Path) -> Option<String> {
     Some(keep.unwrap_or(rest).to_string())
 }
 
-/// Shown with the list of a small memory: there Claude doesn't load the skill,
+/// Shown with the list of what still holds: there Claude doesn't load the skill,
 /// and would read `--help` for these.
 const RECORDING: &str = r#"Recording work, before you commit (complete; no need for --help or the skill):
 - `forum new --tags decision -t "..." -b "why" --file path --task "what you did"` (or `--tags finding`; add `--supersedes <id>` when it replaces one). Prints the entry's id, then the task's: start the commit message with the task's.
@@ -369,28 +372,35 @@ const RECORDING: &str = r#"Recording work, before you commit (complete; no need 
 - `forum new --tags question --to user -t "..." -b "..."` to ask the user.
 "#;
 
-/// While the memory is small, all that still holds, newest first: with its
-/// text up to `MAX_TEXT` characters, by title up to `MAX_TITLES` entries. That
-/// costs less than one search. None for a larger memory, or an empty one.
-fn standing(live: &[&Entry]) -> Option<String> {
-    const MAX_TEXT: usize = 6000;
-    const MAX_TITLES: usize = 30;
-    let mut hold: Vec<&Entry> = live
+/// The entries that still hold: decisions, findings and notes, newest first.
+fn holding(index: &Index) -> Vec<&Entry> {
+    let mut hold: Vec<&Entry> = index
+        .entries
         .iter()
-        .copied()
-        .filter(|e| e.post.on.is_none() && !e.post.is_task() && !e.post.is_question() && e.post.status != Some(Status::Resolved))
+        .filter(|e| !e.is_superseded() && e.post.on.is_none() && !e.post.is_task() && !e.post.is_question() && e.post.status != Some(Status::Resolved))
         .collect();
-    if hold.is_empty() || hold.len() > MAX_TITLES {
-        return None;
-    }
     hold.sort_by_key(|e| std::cmp::Reverse(e.post.created));
-    let head = |e: &Entry| {
-        let stale = if e.is_stale() { " (stale)" } else { "" };
-        format!("- {} {}: {}{stale}", e.post.id, e.post.label(), e.post.headline())
-    };
+    hold
+}
+
+/// Claude Code drops all but a preview of a hook's text over 10,000 UTF-16
+/// units, so the titles come in pages, one hook each. The first shares its
+/// text with the rest of the digest.
+const PAGES: [usize; 2] = [6500, 9500];
+
+/// All that still holds: with its text while that is little, else by title,
+/// one string per page. Claude can't search for a rule it doesn't know of, so
+/// it gets the titles to pick from. Empty for an empty memory.
+fn standing(index: &Index) -> Vec<String> {
+    const MAX_TEXT: usize = 6000;
+    let hold = holding(index);
+    if hold.is_empty() {
+        return Vec::new();
+    }
+    let stale = |e: &Entry| if e.is_stale() { " (stale)" } else { "" };
     let mut full = String::from("All decisions and findings that still hold, in full; no need to search for more:\n");
     for e in &hold {
-        full.push_str(&head(e));
+        full.push_str(&format!("- {} {}: {}{}", e.post.id, e.post.label(), e.post.headline(), stale(e)));
         // Without a title the headline is the body's first line.
         let body = e.post.body.trim();
         if !body.is_empty() && body != e.post.headline() {
@@ -402,20 +412,64 @@ fn standing(live: &[&Entry]) -> Option<String> {
         full.push('\n');
     }
     if full.chars().count() <= MAX_TEXT {
-        return Some(full);
+        return vec![full];
     }
-    let titles: Vec<String> = hold.iter().map(|e| head(e)).collect();
-    Some(format!(
-        "All decisions and findings that still hold; no need to search for more. Read those that matter with `forum show <id> <id> ...`:\n{}\n",
-        titles.join("\n")
-    ))
+
+    let units = |s: &str| s.encode_utf16().count();
+    let mut pages: Vec<(usize, String)> = Vec::new();
+    let mut lines = hold.iter().map(|e| format!("{} {}{}\n", e.post.id, clip(&e.post.headline(), 120), stale(e))).peekable();
+    for max in PAGES {
+        let (mut n, mut size, mut page) = (0, 0, String::new());
+        while let Some(l) = lines.next_if(|l| size + units(l) <= max) {
+            size += units(&l);
+            page.push_str(&l);
+            n += 1;
+        }
+        if n > 0 {
+            pages.push((n, page));
+        }
+    }
+    let listed: usize = pages.iter().map(|p| p.0).sum();
+    let mut from = 1;
+    let mut out = Vec::new();
+    for (i, (n, page)) in pages.iter().enumerate() {
+        let to = from + n - 1;
+        let mut s = match (i, pages.len()) {
+            (0, 1) => format!("Titles of the {} decisions and findings that still hold, newest first.", hold.len()),
+            _ => format!("Titles of the {} decisions and findings that still hold, newest first: {from} to {to}.", hold.len()),
+        };
+        if i == 0 {
+            s.push_str(" Go through the whole list before you start: a rule for your work may not use its words. Open every entry that could touch it with `forum show <id> <id> ...`.");
+            if pages.len() > 1 {
+                s.push_str(" The rest comes in a second list; without one, use `forum search`.");
+            }
+        }
+        if i + 1 == pages.len() && listed < hold.len() {
+            s.push_str(&format!(" The {} oldest aren't listed: `forum search <words>`.", hold.len() - listed));
+        }
+        out.push(format!("{s}\n{page}"));
+        from = to + 1;
+    }
+    out
+}
+
+fn clip(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        return s.to_string();
+    }
+    s.chars().take(max - 1).chain(['…']).collect()
+}
+
+/// The second page of the titles, for a hook of its own.
+pub fn titles(index: &Index) -> Option<String> {
+    standing(index).into_iter().nth(1)
 }
 
 /// A short summary for an agent starting a session: what the user wrote
 /// since the last one, what waits on them, tasks in progress, open
-/// questions. At most ~10 lines, plus all that still holds while that is
-/// little, and nothing at all for an empty forum.
-pub fn digest(index: &Index, remember: bool) -> String {
+/// questions. At most ~10 lines, plus with `titles` the first page of what
+/// still holds, and nothing at all for an empty forum.
+pub fn digest(index: &Index, remember: bool, titles: bool) -> String {
     if index.entries.is_empty() && index.errors.is_empty() {
         return String::new();
     }
@@ -453,13 +507,13 @@ pub fn digest(index: &Index, remember: bool) -> String {
         out.push_str(&format!("New from the user since the last session ({}):\n", new.len()));
         for e in new.iter().take(3) {
             match &e.post.on {
-                Some(on) => out.push_str(&format!("- {} on {on}: {}\n", e.post.id, e.post.headline())),
-                None => out.push_str(&format!("- {} {}: {}\n", e.post.id, e.post.label(), e.post.headline())),
+                Some(on) => out.push_str(&format!("- {} on {on}: {}\n", e.post.id, clip(&e.post.headline(), 200))),
+                None => out.push_str(&format!("- {} {}: {}\n", e.post.id, e.post.label(), clip(&e.post.headline(), 200))),
             }
         }
     }
     let list = |items: &[&Entry], n: usize| {
-        let mut s: Vec<String> = items.iter().take(n).map(|e| format!("{} {}", e.post.id, e.post.headline())).collect();
+        let mut s: Vec<String> = items.iter().take(n).map(|e| format!("{} {}", e.post.id, clip(&e.post.headline(), 120))).collect();
         if items.len() > n {
             s.push(format!("+{} more", items.len() - n));
         }
@@ -477,9 +531,11 @@ pub fn digest(index: &Index, remember: bool) -> String {
     if !index.errors.is_empty() {
         out.push_str(&format!("{} entry files fail to parse; run `forum check`.\n", index.errors.len()));
     }
-    if let Some(all) = standing(&live) {
-        out.push_str(&all);
+    let first = if titles { standing(index).into_iter().next() } else { None };
+    if let Some(first) = first {
+        // Before the titles: a long list ends the text.
         out.push_str(RECORDING);
+        out.push_str(&first);
     } else {
         out.push_str("`forum search <words>` finds past decisions and findings; the forum skill has the format and commands.\n");
     }

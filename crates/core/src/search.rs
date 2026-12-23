@@ -26,18 +26,22 @@ pub struct Results {
     pub hidden_superseded: usize,
     /// The depth the search ran at.
     pub depth: u8,
+    /// No entry has every word; these match best.
+    pub closest: bool,
 }
 
 pub struct Options {
     /// Overrides the query's own depth when set (the `--depth` flag).
     pub depth: Option<u8>,
     pub limit: usize,
+    /// When no entry has every word, how many of the best to give instead.
+    pub closest: usize,
     pub now: DateTime<Utc>,
 }
 
 impl Default for Options {
     fn default() -> Self {
-        Options { depth: None, limit: 50, now: Utc::now() }
+        Options { depth: None, limit: 50, closest: 0, now: Utc::now() }
     }
 }
 
@@ -49,6 +53,8 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
     let globs = compile_globs(q);
     let mut out = Results { depth, ..Results::default() };
     let positive_words: Vec<&str> = q.words.iter().filter(|w| !w.negated).map(|w| w.value.as_str()).collect();
+    // Any word will do: only after a search for all of them found nothing.
+    let mut any: Vec<Hit> = Vec::new();
     let has_text = !positive_words.is_empty() || q.phrases.iter().any(|p| !p.negated);
 
     for (fi, index) in indexes.iter().enumerate() {
@@ -61,6 +67,11 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
             .map(|w| word_present(index, &w.value))
             .collect();
         let linked_targets = linked_targets(index, q);
+        // How telling each word is: one that nearly every entry has says little.
+        let rarity: Vec<f32> = word_scores
+            .iter()
+            .map(|ws| (index.entries.len() as f32 / ws.iter().filter(|s| **s > 0.0).count().max(1) as f32).ln())
+            .collect();
 
         for (ei, e) in index.entries.iter().enumerate() {
             if !q.filters.iter().all(|f| filter_ok(index, e, f, &globs, &linked_targets)) {
@@ -78,7 +89,14 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
                 }
                 text_score += ws[ei];
             }
-            if !ok || !phrases_ok(e, &q.phrases) {
+            if !phrases_ok(e, &q.phrases) {
+                continue;
+            }
+            if !ok {
+                let score: f32 = word_scores.iter().zip(&rarity).map(|(ws, r)| ws[ei] * r).sum();
+                if opts.closest > 0 && score > 0.0 && e.depth() <= depth {
+                    any.push(Hit { forum: fi, entry: ei, score: score * weight(index, e, opts.now) });
+                }
                 continue;
             }
             let needs = e.depth();
@@ -93,6 +111,15 @@ pub fn search(indexes: &[&Index], q: &Query, opts: &Options) -> Results {
             let base = if has_text { text_score.max(0.1) } else { 1.0 };
             out.hits.push(Hit { forum: fi, entry: ei, score: base * weight(index, e, opts.now) });
         }
+    }
+
+    let hidden = out.hidden_stale + out.hidden_superseded;
+    if out.hits.is_empty() && hidden == 0 && !any.is_empty() {
+        any.sort_by(|a, b| b.score.total_cmp(&a.score));
+        any.truncate(opts.closest);
+        out.hits = any;
+        out.closest = true;
+        return out;
     }
 
     let sort = q.sort.unwrap_or(if has_text { Sort::Relevance } else { Sort::New });

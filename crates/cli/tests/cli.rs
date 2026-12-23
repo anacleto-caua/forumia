@@ -29,6 +29,19 @@ fn git(dir: &Path, args: &[&str]) {
     assert!(s.success());
 }
 
+fn hook_output(dir: &Path, name: &str, input: &str) -> String {
+    use std::io::Write;
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_forum"))
+        .current_dir(dir)
+        .args(["hook", name])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    hook.stdin.take().unwrap().write_all(input.as_bytes()).unwrap();
+    String::from_utf8(hook.wait_with_output().unwrap().stdout).unwrap()
+}
+
 #[test]
 fn task_lifecycle() {
     let dir = std::env::temp_dir().join(format!("forumia-cli-{}", std::process::id()));
@@ -205,11 +218,40 @@ fn small_forum_is_shown_whole() {
     let d = ok(&dir, &["digest"]);
     assert!(d.contains("Three retries") && d.contains("Long one") && !d.contains("shuts off."), "{d}");
 
-    for i in 0..29 {
-        ok(&dir, &["new", "--tags", "finding", "-t", &format!("Finding {i}"), "-b", ""]);
+    // No entry has both words: the closest, and only when nothing matches.
+    let s = ok(&dir, &["search", "retries", "zebra"]);
+    assert!(s.starts_with("no entry has all these words; the closest:") && s.contains("Three retries") && !s.contains("Five retries"), "{s}");
+    assert!(!ok(&dir, &["search", "retries"]).contains("closest"));
+    assert_eq!(ok(&dir, &["search", "zebra"]), "no matches");
+
+    // A longer memory: every title once, over two hooks that each stay under
+    // Claude Code's 10,000 characters.
+    let post = |i: usize| {
+        let id = format!("2{:05}", i).replace('0', "z");
+        let text = format!("---\nid: {id}\ntitle: \"Finding number {i} — {}\"\ntags:\n- finding\nauthor:\n  kind: agent\ncreated: 2026-01-01T00:00:00Z\n---\n\nText.\n", "é".repeat(40));
+        std::fs::write(dir.join(".forum/posts").join(format!("{id}.md")), text).unwrap();
+    };
+    (100..280).for_each(post);
+    let hook = |name: &str, source: &str| {
+        let o = hook_output(&dir, name, &format!(r#"{{"source":"{source}"}}"#));
+        let v: serde_json::Value = serde_json::from_str(&o).unwrap_or_default();
+        v["hookSpecificOutput"]["additionalContext"].as_str().unwrap_or("").to_string()
+    };
+    let (a, b) = (hook("session-start", "startup"), hook("session-titles", "startup"));
+    for page in [&a, &b] {
+        assert!(!page.is_empty() && page.encode_utf16().count() < 10_000, "{}", page.len());
     }
-    let d = ok(&dir, &["digest"]);
-    assert!(!d.contains("Three retries") && !d.contains("Recording work") && d.contains("forum search <words>"), "{d}");
+    let both = format!("{a}{b}");
+    assert!(a.contains("Recording work") && a.contains("Three retries") && !both.contains("aren't listed"), "{both}");
+    for i in 100..280 {
+        assert_eq!(both.matches(&format!("Finding number {i} ")).count(), 1, "{i}");
+    }
+    assert_eq!(hook("session-titles", "resume"), "");
+    assert!(!hook("session-start", "resume").contains("Three retries"));
+
+    (280..500).for_each(post);
+    let b = hook("session-titles", "startup");
+    assert!(b.contains("oldest aren't listed") && b.encode_utf16().count() < 10_000, "{b}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

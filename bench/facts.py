@@ -9,10 +9,11 @@ from collections import defaultdict
 from pathlib import Path
 
 from build import entries
-from projects import foodbank, pick
+from projects import fine, foodbank, pick, toolshed
 
 RUNS = Path(__file__).resolve().parent / "runs"
-IDS = {e["title"]: e["id"] for e in entries(pick)}
+IDS = {e["title"]: e["id"] for p in (pick, fine) for e in entries(p)}
+FACTS = {**foodbank.FACTS, **toolshed.FACTS}
 RANK = ["-", "id", "title", "part of body", "body"]
 
 
@@ -28,12 +29,12 @@ def seen(attempt):
 
 
 rows = [json.loads(line) for line in open(RUNS / "attempts.jsonl", encoding="utf-8")]
-rows = [r for r in rows if r["batch"].startswith(sys.argv[1]) and r["project"] in foodbank.FACTS]
+rows = [r for r in rows if r["batch"].startswith(sys.argv[1]) and r["project"] in FACTS]
 total = defaultdict(lambda: defaultdict(float))
 for r in sorted(rows, key=lambda r: (r["project"], r["arm"], r["batch"])):
     kept, best = r["tests"]["kept"], seen(r["attempt"])
     marks = []
-    for test, title in foodbank.FACTS[r["project"]].items():
+    for test, title in FACTS[r["project"]].items():
         ok = kept[test]
         marks.append(f"{test[5:]}={'ok' if ok else 'MISS'}" + ("" if r["arm"] == "none" else f"({RANK[best[IDS[title]]]})"))
         total[r["arm"]]["facts"] += ok

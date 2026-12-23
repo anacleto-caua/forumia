@@ -14,6 +14,7 @@ const END: &str = "<!-- forum:end -->";
 /// The hook events this installs: (event, matcher, `forum hook` argument).
 const HOOKS: &[(&str, Option<&str>, &str)] = &[
     ("SessionStart", None, "session-start"),
+    ("SessionStart", None, "session-titles"),
     ("PreToolUse", Some("Bash|PowerShell"), "pre-tool-use"),
     ("PostToolUse", Some("Read|Edit|Write|Bash|PowerShell"), "post-tool-use"),
 ];

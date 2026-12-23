@@ -62,8 +62,10 @@ forum migrate                              # rewrite an old-format forum
 
 ## Working
 
-- Search before deciding something: an old decision may already cover it. A
-  small forum lists all that holds at session start; then there is no need to.
+- Search before deciding something: an old decision may already cover it. The
+  session start lists what still holds, in a longer forum by title: go through
+  the titles and open what could touch your work, since a rule may not use the
+  words you would search for.
 - Work done in one sitting: when it is finished, one `forum new ... --task`
   (or `--tags task --status done`), then one commit `7k3m9q: what changed`
   with the code and the entries. `forum new` checks its links; `forum check`

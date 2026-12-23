@@ -1,6 +1,9 @@
 """Builds one Harbor task per project and arm into build/tasks/<project>-<arm>/.
 
     python build.py [project ...]
+
+FORUM_OLD=1 builds only the forumia arm, with the forum.exe kept in build/old/
+and the image forumia-bench-base-old, into build/tasks-old/.
 """
 
 import datetime as dt
@@ -15,10 +18,11 @@ import sys
 from pathlib import Path
 
 BENCH = Path(__file__).resolve().parent
-OUT = BENCH / "build" / "tasks"
-FORUM = BENCH.parent / "target" / "release" / "forum.exe"
-PROJECTS = ["pairlink", "ledgerline", "fieldnotes", "pick", "sticker", "council", "vanruns"]
-ARMS = ["none", "notes", "forumia"]
+OLD = bool(os.environ.get("FORUM_OLD"))
+OUT = BENCH / "build" / ("tasks-old" if OLD else "tasks")
+FORUM = BENCH / "build" / "old" / "forum.exe" if OLD else BENCH.parent / "target" / "release" / "forum.exe"
+PROJECTS = ["pairlink", "ledgerline", "fieldnotes", "pick", "sticker", "council", "vanruns", "fine", "queue", "nudge", "insurer"]
+ARMS = ["forumia"] if OLD else ["none", "notes", "forumia"]
 TODAY = dt.datetime(2026, 12, 21, 9, 0, tzinfo=dt.timezone.utc)
 
 TASK_TOML = """version = "1.0"
@@ -201,7 +205,7 @@ def build(name, arm):
         as_forum(repo, p, found, history)
     commit(repo, "Set up Claude Code", when(1))
 
-    write(task / "environment" / "Dockerfile", "FROM forumia-bench-base\nCOPY repo /app\nWORKDIR /app\n")
+    write(task / "environment" / "Dockerfile", f"FROM forumia-bench-base{'-old' if OLD else ''}\nCOPY repo /app\nWORKDIR /app\n")
     write(task / "task.toml", TASK_TOML.format(name=name, arm=arm, kind=p.KIND))
     write(task / "instruction.md", p.PROMPT)
     write(task / "tests" / "test.sh", TEST_SH)

@@ -117,6 +117,7 @@ pub fn results(indexes: &[&Index], r: &Results, as_json: bool, show_forum: bool)
             .collect();
         let out = json!({
             "depth": r.depth,
+            "closest": r.closest,
             "hidden_stale": r.hidden_stale,
             "hidden_superseded": r.hidden_superseded,
             "hits": hits,
@@ -126,6 +127,9 @@ pub fn results(indexes: &[&Index], r: &Results, as_json: bool, show_forum: bool)
     }
     if r.hits.is_empty() {
         println!("no matches");
+    }
+    if r.closest {
+        println!("no entry has all these words; the closest:");
     }
     for h in &r.hits {
         let index = indexes[h.forum];

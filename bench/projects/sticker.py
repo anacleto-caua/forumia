@@ -1,5 +1,5 @@
 """foodbank: the `sticker` request (benchmark D). See foodbank.py."""
 
-from projects import foodbank
+from projects import buried, foodbank
 
-globals().update(foodbank.request("sticker"))
+globals().update(buried.request(foodbank, "sticker"))

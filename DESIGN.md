@@ -231,6 +231,10 @@ negates, a comma means OR inside one filter.
 Examples: `is:waiting to:user`, `tag:decision tag:sync created:2026-11`,
 `file:src/pair.rs is:open`.
 
+When no entry has every word, `forum search` lists the five that match best,
+rare words counting more, under a line that says so. The app doesn't: it
+searches on each keystroke.
+
 ## 6. Tasks and the tracker
 
 Tasks are entries tagged `task`, in the same files and the same commands.
@@ -334,10 +338,14 @@ retry…`); `--json` gives full records.
   - `SessionStart`: at most about 10 lines: tasks in progress, the user's
     comments and entries since the last session, entries still waiting on the
     user, open questions. The user's new comments come first: they are what
-    Claude most needs to read. While the memory is small, also all that still
-    holds: with its text up to 6,000 characters, by title up to 30 entries.
-    That costs about what searching would. The commands for recording work
-    follow it, so neither the skill nor `--help` has to be read.
+    Claude most needs to read. Then the commands for recording work, so
+    neither the skill nor `--help` has to be read, and all that still holds:
+    with its text up to 6,000 characters, beyond that by title, newest first.
+    Claude can't search for a rule it doesn't know of (decision 8qjxc8).
+    Claude Code cuts a hook's text at 10,000 characters, so a second hook,
+    `session-titles`, gives a second page; together they hold about 16,000
+    characters, some 330 titles, and say how many are left out. A resumed
+    session has the list already and doesn't get it again.
   - `PreToolUse` on `Bash|PowerShell`: records who is about to run `forum`, so `forum new`
     can fill in the model.
   - `PostToolUse` on `Read|Edit|Write|Bash|PowerShell`: nothing when no entry

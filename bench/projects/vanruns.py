@@ -1,5 +1,5 @@
 """foodbank: the `vanruns` request (benchmark D). See foodbank.py."""
 
-from projects import foodbank
+from projects import buried, foodbank
 
-globals().update(foodbank.request("vanruns"))
+globals().update(buried.request(foodbank, "vanruns"))

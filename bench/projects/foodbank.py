@@ -118,6 +118,7 @@ COMMITS = [
 ]
 VISIBLE = ["tests/test_foodbank.py"]
 KIND = "buried"
+NAME = "foodbank"
 
 # The current entries, by the test that checks them.
 FACTS = {
@@ -543,22 +544,3 @@ def test_refuge():
         "test_refuge": [("REFUGE = 9000", "REFUGE = 10**9")],
     },
 )
-
-
-def request(name):
-    """What build.py wants of a project, for one of the requests."""
-    t = TASKS[name]
-
-    def without(tests):
-        text = t["reference"]
-        for old, new in (r for x in tests for r in t["omit"][x]):
-            assert text.count(old) == 1, (name, old)
-            text = text.replace(old, new)
-        return {t["file"]: text}
-
-    assert set(t["omit"]) == set(FACTS[name])
-    return dict(
-        NAME="foodbank", PROMPT=t["prompt"], WORKS=DATA + t["works"], KEPT=DATA + t["kept"], REFERENCE=without([]), TEMPTING=without(t["omit"]), VALID=[],
-        OMIT={x: without([x]) for x in t["omit"]}, TRAP=next(iter(FACTS[name].values())), REQUEST=name,
-        COMMITS=COMMITS, VISIBLE=VISIBLE, KIND=KIND, ENTRIES=ENTRIES, FILLER=FILLER,
-    )

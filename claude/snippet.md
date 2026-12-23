@@ -3,7 +3,7 @@
 
 `.forum/` is this repo's memory, read and written with the `forum` command (see the `forum` skill).
 
-- Before re-deciding or reworking something, `forum search` for it, unless the session start listed all that holds.
+- Before re-deciding or reworking something, go through the list of what still holds from the session start and open what could touch it; `forum search` finds the rest.
 - Write a non-obvious finding or decision as an entry: `forum new --tags decision -t "..." -b "..." --file path --task "what you did"`. `--task` also records the finished task and prints its id.
 - To ask the user something, write an entry with `--to user`; their answer is a comment on it. Check `forum waiting` and your session digest for answers.
 - Write entries before you commit, so one commit holds both. Start its message with the task's id: `7k3m9q: what changed`.

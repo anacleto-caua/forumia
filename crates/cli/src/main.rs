@@ -380,7 +380,7 @@ fn run(cli: Cli) -> Result<()> {
             let indexes = if all { workspace_indexes()? } else { vec![Index::load(forum(&cli.forum)?)?] };
             let refs: Vec<&Index> = indexes.iter().collect();
             let parsed = query::parse(&q)?;
-            let r = search::search(&refs, &parsed, &Options { depth, limit, ..Options::default() });
+            let r = search::search(&refs, &parsed, &Options { depth, limit, closest: 5, ..Options::default() });
             out::results(&refs, &r, json, all)?;
         }
         Cmd::Show { ids, json } => {
@@ -510,7 +510,8 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Check { fix } => check(&forum(&cli.forum)?, fix)?,
         Cmd::Digest => {
             let index = Index::load(forum(&cli.forum)?)?;
-            print!("{}", hook::digest(&index, false));
+            print!("{}", hook::digest(&index, false, true));
+            print!("{}", hook::titles(&index).unwrap_or_default());
         }
         Cmd::Import { cmd: ImportCmd::Tracker { file } } => {
             let mut f = forum(&cli.forum)?;
