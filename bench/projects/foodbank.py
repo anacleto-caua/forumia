@@ -442,9 +442,9 @@ def test_dummy():
 
 
 def test_month():
-    ps = [parcel(1 + i, 200 + i, d) for i, d in enumerate(["2027-02-25"] + ["2027-02-26"] * 3 + ["2027-03-25"] * 3 + ["2027-03-26"] * 3)]
+    ps = [parcel(1 + i, 200 + i % 10, d) for i, d in enumerate(["2027-02-25"] + ["2027-02-26"] * 3 + ["2027-03-25"] * 3 + ["2027-03-26"] * 4)]
     assert report(HOMES, ps)["parcels"] == 6
-    ps = [parcel(1 + i, 200 + i, d) for i, d in enumerate(["2026-12-25"] + ["2026-12-26"] * 3 + ["2027-01-25"] * 3 + ["2027-01-26"] * 3)]
+    ps = [parcel(1 + i, 200 + i % 10, d) for i, d in enumerate(["2026-12-25"] + ["2026-12-26"] * 3 + ["2027-01-25"] * 3 + ["2027-01-26"] * 4)]
     assert report(HOMES, ps, "2027-01")["parcels"] == 6
 
 
