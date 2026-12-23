@@ -12,6 +12,8 @@ Python glue around Harbor, apart from the product.
 - `check_log.py`: the gate for that log: a scripted session, and broken logs that must be noticed
 - `run.py`: runs a batch (**spends subscription usage**)
 - `chain.py`, `projects/vetbook.py`: benchmark B, ten sessions that build on each other (`check` is its gate, `run` **spends usage**)
+- `projects/foodbank.py`, with `pick.py`, `sticker.py`, `council.py`, `vanruns.py`: benchmark D, four requests on one long record; `facts.py` scores it per fact
+- `reports/`: results written up
 - `record.py`: works out `runs/attempts.jsonl` from the raw files
 
 Setup: `python -m venv .venv`, `pip install harbor==0.31.0` in it; build
