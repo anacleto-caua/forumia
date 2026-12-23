@@ -511,7 +511,9 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::Digest => {
             let index = Index::load(forum(&cli.forum)?)?;
             print!("{}", hook::digest(&index, false, true));
-            print!("{}", hook::titles(&index).unwrap_or_default());
+            for page in (2..).map_while(|n| hook::titles(&index, n)) {
+                print!("{page}");
+            }
         }
         Cmd::Import { cmd: ImportCmd::Tracker { file } } => {
             let mut f = forum(&cli.forum)?;

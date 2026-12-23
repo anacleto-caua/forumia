@@ -249,9 +249,16 @@ fn small_forum_is_shown_whole() {
     assert_eq!(hook("session-titles", "resume"), "");
     assert!(!hook("session-start", "resume").contains("Three retries"));
 
-    (280..500).for_each(post);
-    let b = hook("session-titles", "startup");
-    assert!(b.contains("oldest aren't listed") && b.encode_utf16().count() < 10_000, "{b}");
+    // As many as fit in six hooks, and the last says how many are left.
+    (280..999).for_each(post);
+    let pages: Vec<String> = ["session-start", "session-titles", "session-titles-3", "session-titles-4", "session-titles-5", "session-titles-6"]
+        .iter()
+        .map(|h| hook(h, "startup"))
+        .collect();
+    assert!(pages.iter().all(|p| !p.is_empty() && p.encode_utf16().count() < 10_000));
+    let ends: Vec<usize> = pages.iter().enumerate().filter(|(_, p)| p.contains("oldest aren't listed")).map(|(i, _)| i).collect();
+    assert_eq!(ends, [5]);
+    assert_eq!(ok(&dir, &["digest"]).matches("Finding number").count(), pages.concat().matches("Finding number").count());
     let _ = std::fs::remove_dir_all(&dir);
 }
 

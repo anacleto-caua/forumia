@@ -148,6 +148,7 @@ def own_entries(p):
     by_title = {}
     for i, e in enumerate(found):
         e["id"] = new_id(p.NAME, e["title"])
+        e["key"] = e["title"]  # stays when TITLES=plain changes the title
         e["created"] = when(e["days"], 10 + i % 40)
         assert e["title"] not in by_title, e["title"]
         by_title[e["title"]] = e

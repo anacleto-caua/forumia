@@ -4,7 +4,8 @@
 //!
 //! - `session-start`: a short digest of the forum, and the session's model
 //!   saved to `CLAUDE_ENV_FILE` for `forum new`.
-//! - `session-titles`: the second page of the titles of what still holds.
+//! - `session-titles`, `session-titles-3` to `-6`: the further pages of the
+//!   titles of what still holds.
 //! - `pre-tool-use` (Bash|PowerShell): before a `forum` command runs, record which model
 //!   and subagent are running it, so its posts get the right author.
 //! - `post-tool-use` (Read|Edit|Write|Bash|PowerShell): name the entries that
@@ -30,7 +31,11 @@ pub fn run(event: &str) -> Result<()> {
     let Ok(forum) = Forum::discover(&cwd) else { return Ok(()) };
     let text = match event {
         "session-start" => session_start(&forum, &v),
-        "session-titles" if v["source"] != "resume" => Index::load(forum).ok().and_then(|i| titles(&i)),
+        e if e.starts_with("session-titles") => {
+            let page = e.rsplit('-').next().and_then(|n| n.parse().ok()).unwrap_or(2);
+            // A resumed session has them from before.
+            if v["source"] == "resume" { None } else { Index::load(forum).ok().and_then(|i| titles(&i, page)) }
+        }
         "pre-tool-use" => {
             pre_tool_use(&forum, &v);
             None
@@ -40,7 +45,7 @@ pub fn run(event: &str) -> Result<()> {
     };
     if let Some(text) = text {
         let name = match event {
-            "session-start" | "session-titles" => "SessionStart",
+            e if e.starts_with("session-") => "SessionStart",
             _ => "PostToolUse",
         };
         let out = json!({"hookSpecificOutput": {"hookEventName": name, "additionalContext": text}});
@@ -386,7 +391,7 @@ fn holding(index: &Index) -> Vec<&Entry> {
 /// Claude Code drops all but a preview of a hook's text over 10,000 UTF-16
 /// units, so the titles come in pages, one hook each. The first shares its
 /// text with the rest of the digest.
-const PAGES: [usize; 2] = [6500, 9500];
+const PAGES: [usize; 6] = [6500, 9500, 9500, 9500, 9500, 9500];
 
 /// All that still holds: with its text while that is little, else by title,
 /// one string per page. Claude can't search for a rule it doesn't know of, so
@@ -441,7 +446,7 @@ fn standing(index: &Index) -> Vec<String> {
         if i == 0 {
             s.push_str(" Go through the whole list before you start: a rule for your work may not use its words. Open every entry that could touch it with `forum show <id> <id> ...`.");
             if pages.len() > 1 {
-                s.push_str(" The rest comes in a second list; without one, use `forum search`.");
+                s.push_str(" The rest comes in further lists; if they don't, use `forum search`.");
             }
         }
         if i + 1 == pages.len() && listed < hold.len() {
@@ -460,9 +465,9 @@ fn clip(s: &str, max: usize) -> String {
     s.chars().take(max - 1).chain(['…']).collect()
 }
 
-/// The second page of the titles, for a hook of its own.
-pub fn titles(index: &Index) -> Option<String> {
-    standing(index).into_iter().nth(1)
+/// A further page of the titles, counted from 1, for a hook of its own.
+pub fn titles(index: &Index, page: usize) -> Option<String> {
+    standing(index).into_iter().nth(page.checked_sub(1)?)
 }
 
 /// A short summary for an agent starting a session: what the user wrote

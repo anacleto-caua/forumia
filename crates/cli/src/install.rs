@@ -15,6 +15,10 @@ const END: &str = "<!-- forum:end -->";
 const HOOKS: &[(&str, Option<&str>, &str)] = &[
     ("SessionStart", None, "session-start"),
     ("SessionStart", None, "session-titles"),
+    ("SessionStart", None, "session-titles-3"),
+    ("SessionStart", None, "session-titles-4"),
+    ("SessionStart", None, "session-titles-5"),
+    ("SessionStart", None, "session-titles-6"),
     ("PreToolUse", Some("Bash|PowerShell"), "pre-tool-use"),
     ("PostToolUse", Some("Read|Edit|Write|Bash|PowerShell"), "post-tool-use"),
 ];

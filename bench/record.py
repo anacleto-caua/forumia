@@ -202,7 +202,7 @@ def record(job, secret=None):
         if arm == "notes" and not any("# Project notes" in f.read_text(encoding="utf-8", errors="replace") for f in (agent / "api").glob("*.request.json")):
             problems.append("NOTES.md never reached Claude")
     else:
-        trap = next(e for e in entries(p) if e["title"] == p.TRAP)
+        trap = next(e for e in entries(p) if e["key"] == p.TRAP)
         text_seen, title_at, body_at, edit_at = "", None, None, None
         for n, e in enumerate(stream):
             content = (e.get("message") or {}).get("content")
