@@ -335,6 +335,15 @@ class Log:
                     continue
                 q.remove(a)
                 a.update(end=e["t"], wrote=e["wrote"], after=e.get("after"))
+        # Linux reports two equal closes that follow each other at once as one.
+        # So a read left open ends with a later read-only close by the same
+        # process. A lost write would still show in the files' content.
+        closes = [e for e in self.events if e["ev"] == "close" and not e["wrote"]]
+        for a in out:
+            if a["end"] is None:
+                same = next((e for e in closes if e["pid"] == a["pid"] and e["ino"] == a["ino"] and e["n"] > a["n"]), None)
+                if same:
+                    a.update(end=same["t"], wrote=False, joined=True)
         left = [a["path"] for a in out if a["end"] is None]
         if left:
             self.problems.append(f"usage: {len(left)} opened files without a close: {', '.join(left[:3])}")
